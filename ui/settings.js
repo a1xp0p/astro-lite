@@ -1,0 +1,285 @@
+import {names,angles,aspects,titles,sections,descriptions} from './descriptions.js';
+const {invoke}=window.__TAURI__.core;
+const $=id=>document.getElementById(id);
+function el(tag,text='',cls=''){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
+function button(label,fn,cls=''){const b=el('button',label,cls);b.type='button';b.onclick=fn;return b}
+export const systems={placidus:'Плацидус',koch:'Кох',equal:'Равнодомная',whole:'Целый знак'};
+const [orbDefaults,planetDefaults]=await invoke('orb_defaults');
+const oldOrbDefaults=[orbDefaults[0],orbDefaults[1],orbDefaults[1],orbDefaults[3]];
+import {config,connection,directoryAI,validateAI} from './ai-settings.js';
+const defaults={ai:config,overrides:{},
+ version:4,linkDirections:true,cities:{},system:'placidus',origin:'asc',
+ synastryAries:true,chartData:{chains:true,speed:true,dignities:true},
+ rules:{visible:names.map((_,i)=>i!==11),enabled:names.map((_,i)=>i<10),receptions:true,common:orbDefaults.map(()=>angles.map(()=>0)),orbs:planetDefaults},
+ look:{inner:200,outer:360,planet:30,double:26,degree:14,sign:100,house:15,line:1,colors:['#f7d4d6','#cbe8bc','#fbf7c6','#ddf6fd']},
+ descriptions
+};
+export let prefs=structuredClone(defaults);
+let draft,section,callback;
+const sizes=[['inner','Радиус круга аспектов',150,205],['outer','Внешний радиус зодиака',345,360],['planet','Планеты натала',18,38],['double','Планеты двойной карты',16,32],['degree','Градусы планет',10,20],['house','Номера домов',10,20],['sign','Символы знаков',60,120],['line','Толщина линий аспектов',0.5,3]];
+function validate(d){
+ if(!d||d.version!==4||!Object.hasOwn(systems,d.system)||!['asc','aries'].includes(d.origin))throw Error('Проверьте параметры карты.');
+ for(const [key,title,min,max] of sizes){
+   const v=d.look[key];
+   if(!Number.isFinite(v)||v<min||v>max)throw Error(title+' — укажите значение от '+min+' до '+max+'.')
+ }
+ if(d.look.colors.length!==4||!d.look.colors.every(x=>/^#[0-9a-f]{6}$/i.test(x)))throw Error('Проверьте цвета.');
+ for(const row of Object.values(d.cities))checkCity(row);
+ if(!Array.isArray(d.rules.common)||d.rules.common.length!==4||!d.rules.common.every(row=>row.length===5&&row.every(v=>Number.isFinite(v)&&v>=0&&v<=15)))throw Error("Проверьте общие орбисы.");
+ if(d.rules.orbs.length!==4||!d.rules.orbs.every(m=>m.length===13&&m.every(row=>row.length===5&&row.every(v=>Number.isFinite(v)&&v>=0&&v<=15))))throw Error('Укажите орбисы от 0 до 15 градусов.');
+ for(const col of [d.rules.visible,d.rules.enabled])if(col.length!==13||!col.every(v=>typeof v==='boolean'))throw Error('Проверьте параметры тел.');
+ if(!titles.every((group,i)=>group.every((_,j)=>typeof d.descriptions[i][j]==='string')))throw Error('Не удалось прочитать справочники.');
+}
+export async function readPrefs(){
+ const data=await invoke('preferences');
+ if(data){
+   if(data.version===1){
+     data.rules.orbs=data.rules.orbs.map(row=>names.map(()=>[...row]));
+     data.cities={};data.version=2
+   }
+   if(data.version===2){
+     data.rules.common=structuredClone(defaults.rules.common);
+     data.rules.orbs=data.rules.orbs.map((matrix,k)=>matrix.map(row=>row.map((v,j)=>v===oldOrbDefaults[k][j]?0:v)));
+     data.linkDirections=!data.rules.orbs[3].some(row=>row.some(Boolean));
+     data.version=3
+   }
+   if(data.version===3){
+     // Previously a completely empty tab meant only the built-in common limits.
+     for(const k of [0,2]){
+       if(!data.rules.common[k].some(Boolean)&&!data.rules.orbs[k].some(row=>row.some(Boolean)))
+         data.rules.orbs[k]=structuredClone(planetDefaults[k]);
+     }
+     data.version=4
+   }
+   data.synastryAries??=true;
+   data.chartData={...defaults.chartData,...data.chartData};
+   data.ai??=structuredClone(config);data.overrides??={};validate(data);prefs=data
+ }
+}
+function select(object,key,choices){
+ const e=el('select');for(const [v,label] of Object.entries(choices))e.add(new Option(label,v));
+ e.value=object[key];e.onchange=()=>object[key]=e.value;return e
+}
+function input(object,key,type,label,min,max){
+ const e=el('input');e.type=type;e.setAttribute('aria-label',label);
+ if(type==='checkbox')e.checked=object[key];
+ else e.value=object[key]??'';
+ if(type==='number'){e.min=min;e.max=max;e.step='any';e.required=true}
+ e.oninput=()=>object[key]=type==='checkbox'?e.checked:type==='number'?e.valueAsNumber:e.value;
+ return e
+}
+function field(name,control,help){
+ const label=el('label',name,'setting');label.append(control);
+ if(help)label.append(el('small',help));return label
+}
+function table(headers,rows){
+ const t=el('table'),h=t.createTHead().insertRow(),body=t.createTBody();
+ for(const title of headers)h.append(el('th',title));
+ for(const row of rows){const tr=body.insertRow();for(const cell of row)tr.insertCell().append(cell)}
+ return t
+}
+function directory(box,index){
+ const search=el('input'),grid=el('div','','directory-list'),card=el('div','','card');
+ search.type='search';search.placeholder='Поиск по названию или описанию';
+ const values=draft.descriptions[index];
+ function edit(i){
+   for(const b of grid.querySelectorAll('button'))b.classList.toggle('on',+b.dataset.id===i);
+   const area=el('textarea');area.value=values[i];area.maxLength=12000;area.setAttribute('aria-label','Описание');
+   area.oninput=()=>{values[i]=area.value};
+   const code=el('small','Код '+String(i+1).padStart(3,'0')+'   ·   '+sections[index]);
+   card.replaceChildren(code,el('h3',titles[index][i]),el('label','Описание'),area,button('Восстановить описание',()=>{values[i]=descriptions[index][i];edit(i)}))
+ }
+ function draw(){
+   grid.replaceChildren();card.replaceChildren();
+   const q=search.value.toLowerCase().trim();
+   titles[index].forEach((name,i)=>{
+     if(!(name+' '+values[i]).toLowerCase().includes(q))return;
+     const b=button('',()=>edit(i));b.dataset.id=i;b.append(el('small',String(i+1).padStart(3,'0')),el('span',name));grid.append(b)
+   });
+   if(grid.firstChild)edit(+grid.firstChild.dataset.id);else grid.append(el('p','Нет совпадений'))
+ }
+ search.oninput=draw;draw();
+ const pair=el('div','','catalog');pair.append(grid,card);box.append(search,pair)
+}
+function checkCity(row){
+ const [city,country,area,z,lat,lon,...extra]=row.split('|');
+ if(!city.trim()||extra.length||!lat?.trim()||!lon?.trim()||!(Math.abs(+lat)<90&&Math.abs(+lon)<=180))
+   throw Error('Атлас — проверьте название и координаты. Символ | недопустим.')
+}
+async function atlas(box){
+ const edits=draft.cities,search=el('input'),grid=el('div','','directory-list'),card=el('div','','card');
+ const pair=el('div','','catalog atlas'),status=el('small'),pager=el('div','','pager');
+ const prev=button('← Назад',()=>{page--;draw()}),next=button('Далее →',()=>{page++;draw()});
+ let page=0,seq=0,timer,zones;
+ search.type='search';search.placeholder='Начало названия города';
+ pair.append(grid,card);pager.append(prev,status,next);
+ box.append(search,pager,pair,el('small','Изменения попадут в поиск мест после записи настроек. Сохранённые карты сохраняют прежние координаты.'));
+ const now=new Date(),stamp=Number(new Date(+now-now.getTimezoneOffset()*60000).toISOString().slice(0,19).replace(/\D/g,''));
+ try{zones=await invoke('zones',{stamp})}catch(e){status.textContent=String(e);return}
+ function edit(id,row,b){
+   for(const a of grid.querySelectorAll('button'))a.classList.toggle('on',a===b);
+   const fields=(edits[id]??row).split('|');
+   card.replaceChildren(el('h3','Населённый пункт'));
+   const correction=el('small','','correction');
+   function updateOffset(){
+     const entry=zones[fields[3]];
+     if(!entry){correction.textContent=fields[3]?'В 1С нет поправки для этой зоны. Укажите UTC вручную.':'Укажите UTC вручную.';return}
+     const [from,seconds]=entry,t=Math.abs(seconds),d=String(from);
+     const two=n=>String(n).padStart(2,'0');
+     const utc='UTC'+(seconds<0?'−':'+')+two(Math.floor(t/3600))+':'+two(Math.floor(t/60)%60)+(t%60?':'+two(t%60):'');
+     correction.textContent='Поправка '+utc+(from?' · с '+d.slice(6,8)+'.'+d.slice(4,6)+'.'+d.slice(0,4):' · постоянная')
+   }
+   const labels=['Название','Страна','Регион','Часовая зона','Широта','Долгота'];
+   const save=()=>{
+     const value=fields.join('|');
+     if(value===id)delete edits[id];else edits[id]=value;
+     b.firstChild.textContent=fields[0];b.lastChild.textContent=[fields[2],fields[1]].filter(Boolean).join(', ');
+     try{checkCity(value);warning.textContent=''}catch(e){warning.textContent=e.message}
+   };
+   labels.forEach((name,i)=>{
+     let control;
+     if(i===3){
+       control=el('select');control.add(new Option('UTC вручную',''));
+       for(const z of new Set([...Object.keys(zones),...(fields[i]?[fields[i]]:[])]))control.add(new Option(z,z))
+     }else{
+       control=el('input');control.type=i>=4?'number':'text';control.step='any';control.maxLength=120
+     }
+     control.value=fields[i];
+     control.oninput=()=>{fields[i]=control.value.replaceAll('|','');if(i<3)control.value=fields[i];if(i===3)updateOffset();save()};
+     card.append(field(name,control));if(i===3){updateOffset();card.append(correction)}
+   });
+   const warning=el('small','','warning');
+   card.append(warning,button('Восстановить запись',()=>{delete edits[id];draw()}));
+ }
+ async function draw(){
+   const token=++seq;prev.disabled=next.disabled=true;
+   try{
+     const [count,rows]=await invoke('atlas_page',{q:search.value,start:page*60,edits});
+     if(token!==seq||!pair.isConnected)return;
+     grid.replaceChildren();card.replaceChildren();grid.scrollTop=0;
+     prev.disabled=page===0;next.disabled=(page+1)*60>=count;
+     status.textContent=count?(page*60+1)+'–'+(page*60+rows.length)+' из '+count.toLocaleString('ru'):'Нет совпадений';
+     for(const [id,row] of rows){
+       const [name,country,region]=row.split('|');
+       const b=button('',()=>edit(id,row,b));
+       b.append(el('span',name),el('small',[region,country].filter(Boolean).join(', ')));grid.append(b)
+     }
+     grid.firstChild?.click()
+   }catch(e){status.textContent=String(e)}
+ }
+ search.oninput=()=>{seq++;page=0;clearTimeout(timer);timer=setTimeout(draw,140)};
+ draw()
+}
+function orbs(box,r){
+ const bar=el('div','','filters'),panel=el('div');
+ const modes=['Натал','Транзиты','Синастрия','Дирекции'];
+ function show(k){
+   [...bar.children].forEach((b,j)=>b.classList.toggle('on',j===k));
+   const link=el('label','','toggle');
+   if(k===3){
+     const toggle=input(draft,'linkDirections','checkbox','Как у транзитов');
+     toggle.addEventListener('change',()=>show(3));
+     link.append(toggle,'Использовать орбисы транзитов, как в 1С')
+   }
+   const idx=k===3&&draft.linkDirections?1:k;
+   const hint='Для каждого аспекта берётся большее из двух значений тел. Если заполнено только одно, действует оно. Если обе ячейки пусты или равны нулю, действует резервный допуск.';
+   function cell(row,j,label,placeholder){
+     const e=input(row,j,'number',label+' · '+aspects[angles[j]],0,15);
+     e.disabled=k!==idx;e.required=false;e.placeholder=String(placeholder);
+     if(!row[j])e.value='';
+     e.oninput=()=>{row[j]=e.value===''?0:e.valueAsNumber};
+     e.onblur=()=>{if(!row[j])e.value=''};
+     return e
+   }
+   const rows=names.map((name,i)=>[name,...angles.map((_,j)=>cell(r.orbs[idx][i],j,name,r.common[idx][j]||orbDefaults[k][j]))]);
+   const restore=button('Восстановить эту вкладку',()=>{
+     r.orbs[k]=structuredClone(planetDefaults[k]);r.common[k]=[0,0,0,0,0];show(k)
+   });
+   restore.disabled=k!==idx;
+   panel.replaceChildren(...(k===3?[link]:[]),el('small',hint+' Он показан серым.'),table(['Тело',...angles.map(a=>aspects[a]+' '+a+'°')],rows),restore)
+ }
+ modes.forEach((m,k)=>bar.append(button(m,()=>show(k))));
+ box.append(bar,panel);show(0)
+}
+const groups=['Карты','Тела','Орбисы','Внешний вид',...sections,'Атлас','Настройки ИИ','Инструменты ИИ','Данные карты'];
+function toggle(object,key,title){
+ const label=el('label','','toggle');label.append(input(object,key,'checkbox',title),title);return label
+}
+function render(i){
+ section=i;$('defaultPrefs').hidden=false;$('prefError').textContent='';
+ const box=$('page');box.replaceChildren();box.scrollTop=0;
+ for(const b of $('tree').querySelectorAll('button'))b.classList.toggle('on',+b.dataset.id===i);
+ box.append(el('small',i===11?'Настройки  /  Карты':i<4||i>=8?'Настройки':'Настройки  /  Справочники'),el('h2',groups[i]));
+ const r=draft.rules,l=draft.look;
+ if(i===0){
+   box.append(field('Система домов',select(draft,'system',systems),'Применяется при построении и открытии карт.'),
+    field('Начало карты',select(draft,'origin',{asc:'От Асцендента',aries:'От 0° Овна'}),'Выбранная точка располагается слева. Поворот не меняет расчёт долгот и домов.'),
+    toggle(draft,'synastryAries','Автоматически строить синастрические карты от 0 градусов Овна'))
+ }else if(i===11){
+   box.append(toggle(draft.chartData,'chains','Цепочки по диспозиции'),
+     toggle(draft.chartData,'speed','Скорость планет (°/сут.)'),
+     toggle(draft.chartData,'dignities','Обитель, экзальтация, изгнание и падение'),
+     el('small','Цепочки строятся по обителям. Если у знака два управителя, показаны обе ветви.'))
+ }else if(i===1){
+   const check=el('label','','toggle');check.append(input(r,'receptions','checkbox','Показывать рецепции'),'Показывать рецепции');
+   box.append(check,table(['Небесное тело','Отображать','Аспекты'],names.map((name,j)=>[name,input(r.visible,j,'checkbox','Показывать · '+name),input(r.enabled,j,'checkbox','Аспекты · '+name)])),
+   el('small','Видимость символа и участие в аспектах независимы. Взаимные рецепции показаны для видимых планет натала.'))
+ }else if(i===2){
+   orbs(box,r)
+ }else if(i===3){
+   const swatches=el('div','','swatches');
+   ['Огонь','Земля','Воздух','Вода'].forEach((s,j)=>swatches.append(field(s,input(l.colors,j,'color',s))));
+   box.append(el('h3','Цвета стихий'),swatches);
+   for(const [key,title,min,max] of sizes){
+    if(key==='inner')box.append(el('h3','Круги и линии'));
+    if(key==='planet')box.append(el('h3','Размеры шрифтов'));
+    const control=input(l,key,'number',title,min,max);control.step=key==='line'?0.1:1;
+    box.append(field(title,control,min+' – '+max))
+   }
+ }else if(i===8)atlas(box);
+
+ else if(i===9)connection(box,draft.ai);
+ else if(i===10)directoryAI(box,draft);
+ else directory(box,i-4)
+}
+function close(){
+ $('preferences').hidden=true;$('workspace').hidden=false;
+ for(const b of document.querySelectorAll('header button'))b.disabled=false;
+ $('settings').classList.remove('on')
+}
+export function setupSettings(apply){
+ callback=apply;
+ const tree=$('tree'),dirs=el('details');dirs.open=true;dirs.append(el('summary','Справочники'));
+ groups.forEach((g,i)=>{
+   const b=button(g,()=>render(i));b.dataset.id=i;
+   if(i===11){b.className='chartChild';tree.querySelector('[data-id="0"]').after(b)}
+   else (i<4||i>=8?tree:dirs).append(b);
+   if(i===3)tree.append(dirs)
+ });
+ $('settings').onclick=()=>{
+   draft=structuredClone(prefs);$('workspace').hidden=true;$('preferences').hidden=false;
+   for(const b of document.querySelectorAll('header button'))b.disabled=true;
+   $('settings').classList.add('on');$('prefError').textContent='';render(0)
+ };
+ $('cancelPrefs').onclick=close;
+ $('defaultPrefs').onclick=()=>{
+   const def=structuredClone(defaults);
+   if(section===0){draft.system=def.system;draft.origin=def.origin;draft.synastryAries=def.synastryAries}
+   if(section===11)draft.chartData=def.chartData;
+   if(section===1)Object.assign(draft.rules,{visible:def.rules.visible,enabled:def.rules.enabled,receptions:true});
+   if(section===2){draft.linkDirections=true;Object.assign(draft.rules,{orbs:def.rules.orbs,common:def.rules.common})}
+   if(section===3)draft.look=def.look;
+   if(section===8)draft.cities={};
+   if(section===9)draft.ai=def.ai;
+   if(section===10)draft.overrides={};
+   if(section>=4&&section<8)draft.descriptions[section-4]=def.descriptions[section-4];
+   render(section);$('prefError').textContent='Раздел восстановлен. Для применения нажмите «Записать и закрыть».'
+ };
+ $('savePrefs').onclick=async()=>{
+   try{
+    validateAI(draft);validate(draft);$('savePrefs').disabled=$('cancelPrefs').disabled=true;
+    await invoke('save_preferences',{data:draft});prefs=draft;close();callback()
+   }catch(e){$('prefError').textContent=e.message||String(e)}
+   finally{$('savePrefs').disabled=$('cancelPrefs').disabled=false}
+ }
+}

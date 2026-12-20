@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Astro Lite 0.7.16</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
+</head><body>
+<header><button id="new">＋ Новая карта</button><button id="library">Мои карты</button><button id="settings">Настройки</button>
+<div id="modes" role="group" aria-label="Вид карты"><button data-mode="natal" class="on">Натал</button><button data-mode="transit">Транзит</button><button data-mode="synastry">Синастрия</button><button data-mode="direction">Дирекция</button><button id="rectMode" data-life="rect" aria-pressed="false" disabled>Ректификация</button><button id="eventMode" aria-pressed="false" disabled>Карта и события</button></div>
+<div class="brand"><img src="logo.svg" alt="">Astro <small>LITE</small></div></header>
+<main id="workspace"><aside id="left">
+<div class="cap">Параметры карты</div>
+<div id="switch" hidden><button id="first">Натал</button><button id="second">Партнёр</button></div>
+<div id="context"></div>
+<form id="editor">
+<fieldset id="birth">
+<label>Имя или название<input id="name" maxlength="90" placeholder="Без названия"></label>
+<div class="pair"><label>Дата<input type="date" id="date" required min="1799-12-31" max="2041-01-01"></label><label>Время<input type="time" step="1" required id="time"></label></div>
+<div class="field"><label>Место рождения<input id="place" autocomplete="off" placeholder="Город или посёлок"></label>
+<div id="hits" hidden></div></div>
+<div id="region"></div>
+<div class="pair"><label>Широта<input type="number" step="any" min="-89.999999" max="89.999999" id="lat" required></label><label>Долгота<input type="number" step="any" min="-180" max="180" id="lon" required></label></div>
+<label>Сдвиг от UTC, часы<input id="offset" type="number" step="any" min="-24" max="24" placeholder="По атласу"></label>
+
+</fieldset>
+<fieldset id="target" hidden disabled>
+<div class="pair"><label>Дата расчёта<input type="date" id="onDate" required></label><label>Время<input type="time" required id="onTime"></label></div>
+<label>Сдвиг от UTC, часы<input id="onOffset" type="number" step="any" min="-24" max="24" required></label>
+<button type="button" id="now">Сейчас</button>
+<small id="rule"></small>
+</fieldset>
+<button class="primary">Построить карту</button>
+<div class="chartSave"><button type="button" id="save" disabled>Сохранить карту</button><button type="button" id="saveAs" disabled>Сохранить как</button></div>
+<small id="chartLabel" hidden></small>
+<div id="message" role="status"></div>
+</form>
+<div id="steps"></div>
+<div class="lifeButtons"><button data-life="events" disabled>События</button><button data-life="forecast" disabled>Прогноз</button></div>
+<div id="toolbar"><button id="minus" title="Уменьшить">−</button><button id="fit" title="По размеру окна">100%</button><button id="plus" title="Увеличить">+</button></div>
+</aside>
+<section id="center"><div id="viewport"><svg id="wheel" viewBox="0 0 850 850" aria-label="Зодиакальный круг"></svg></div></section>
+<aside id="right">
+<div id="rightTabs" role="tablist" aria-label="Правая панель">
+<button id="chatTab" role="tab" aria-selected="true" aria-controls="chatPanel">ИИ</button>
+<button id="dataTab" role="tab" aria-selected="false" aria-controls="dataPanel" tabindex="-1">Данные карты</button>
+</div>
+<section id="chatPanel" role="tabpanel" aria-labelledby="chatTab">
+<div class="chatHead"><button id="aiModel" title="Настройки ИИ"></button><button id="newChat" title="Новый диалог">＋ Диалог</button></div>
+<div id="native"></div>
+<select id="dialogs" aria-label="История диалогов"></select>
+<div id="thread" aria-live="polite"></div>
+<div id="aiStatus" role="status"></div><button id="retrySave" hidden>Повторить сохранение</button>
+<div class="chatHead"><select id="method" aria-label="Методика"></select><button id="showTables" title="Таблицы карты для ИИ">Таблицы</button></div>
+<textarea id="prompt" maxlength="16000" aria-label="Сообщение" placeholder="Напишите сообщение…"></textarea>
+<div class="chatHead"><small>Shift + Enter · новая строка</small><button id="sendAI" class="primary" disabled>Отправить</button><button id="stopAI" hidden>Стоп</button></div>
+</section>
+<section id="dataPanel" role="tabpanel" aria-labelledby="dataTab" hidden>
+<div id="summary"></div><nav aria-label="Таблицы карты"><button class="on">Планеты</button><button>Дома</button><button>Аспекты</button><button>Рецепции</button><button hidden>Планеты ²</button><button hidden>Дома ²</button><button hidden>Цепочки по диспозиции</button></nav>
+<div id="rows"></div><div id="info" aria-live="polite">Выберите объект на карте или строку в списке.</div>
+</section>
+</aside>
+<section id="eventMap" hidden><svg id="eventWheel" viewBox="0 0 850 850" aria-label="Карта натива"></svg></section>
+<section id="eventList" hidden>
+ <div class="chatHead"><h2>Ключевые события</h2><button id="eventClose">Закрыть</button></div>
+ <div id="eventNative"></div>
+ <div id="eventKinds" role="group" aria-label="Метод расчёта"><button data-kind="transit" aria-pressed="true">Транзиты</button><button data-kind="direction" aria-pressed="false">Дирекции</button></div>
+ <div class="chatHead"><label>Время расчёта<input type="time" required id="eventClock" value="12:00"></label><button id="eventEdit">Редактировать</button></div>
+ <div id="eventSummary" role="status"></div>
+ <div id="eventScroll"><table><thead><tr><th>Дата / период</th><th>Событие и сфера жизни</th></tr></thead><tbody id="eventRows"></tbody></table></div>
+</section>
+</main>
+<section id="preferences" hidden>
+ <div id="tree"><h2>Настройки</h2></div>
+ <div id="page"></div>
+ <footer><button id="savePrefs" class="primary">Записать и закрыть</button><button id="cancelPrefs">Отмена</button><button id="defaultPrefs">Сбросить раздел</button><small id="prefError" role="status"></small></footer>
+</section>
+<dialog id="dialog"><button id="close" aria-label="Закрыть">×</button><h2 id="modalTitle"></h2><div id="content"></div></dialog>
+<dialog id="deleteDialog" aria-labelledby="deleteHeading" aria-describedby="deleteDetails deleteWarning">
+ <h2 id="deleteHeading">Удалить карту?</h2>
+ <p id="deleteDetails"></p>
+ <p id="deleteWarning">Файл карты будет удалён без возможности отмены. События и диалоги с ИИ сохранятся.</p>
+ <p id="deleteError" role="alert"></p>
+ <div class="saveActions"><button id="cancelDelete" autofocus>Отмена</button><button id="confirmDelete">Удалить</button></div>
+</dialog>
+<dialog id="unsaved" aria-labelledby="unsavedTitle">
+ <h2 id="unsavedTitle">Сохранить изменения карты?</h2>
+ <p id="unsavedCard"></p>
+ <p id="saveHint"></p>
+ <label id="titleField" hidden>Название копии<input id="copyTitle" maxlength="120" autocomplete="off"></label>
+ <p id="saveProblem" role="alert"></p>
+ <div class="saveActions"><button id="saveBefore" class="primary">Сохранить</button><button id="discardBefore">Не сохранять</button><button id="cancelBefore" autofocus>Отмена</button></div>
+</dialog>
+<dialog id="tablesDialog"><div class="chatHead"><strong>Таблицы карты для ИИ</strong><button id="closeTables" aria-label="Закрыть">×</button></div><pre id="tableText"></pre></dialog>
+<dialog id="life">
+ <div class="chatHead"><h2 id="lifeTitle"></h2><button id="lifeClose">Закрыть</button></div>
+ <fieldset id="lifeControls">
+ <div class="lifeRow"><button data-tab="events">Ключевые события</button><button data-tab="rect">Ректификация</button><button data-tab="forecast">Прогноз</button></div>
+ <div id="lifeBody"></div>
+ </fieldset>
+ <small id="lifePrivacy"></small>
+ <div class="lifeRow"><button id="lifeSave" class="primary">Сохранить</button><button id="lifeDiscard">Отменить правки</button><button id="lifeStop" hidden>Остановить</button><span id="lifeStatus" role="status"></span></div>
+</dialog>
+<dialog id="lifeConfirm" aria-labelledby="lifeQuestion">
+ <h2 id="lifeQuestion">Сохранить изменения перед закрытием?</h2>
+ <div class="saveActions"><button id="lifeWrite" class="primary">Сохранить</button><button id="lifeLeave">Не сохранять</button><button id="lifeBack" autofocus>Отмена</button></div>
+</dialog>
+</body></html>
