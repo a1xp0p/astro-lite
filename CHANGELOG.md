@@ -1,6 +1,6 @@
 # История изменений
 
-## [0.7.16](https://github.com/alxpp2-dev/astro-lite/tree/v0.7.16) · первая публичная версия
+## [0.7.16](https://github.com/a1xp0p/astro-lite/tree/v0.7.16) · первая публичная версия
 
 ### Карты и время
 
