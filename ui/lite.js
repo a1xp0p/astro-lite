@@ -5,7 +5,7 @@ import {dignity} from './dignities.js';
 import {showChains} from './chains.js';
 import {prefs,readPrefs,setupSettings} from './settings.js';
 const aspectIcon={0:'☌',60:'⚹',90:'□',120:'△',180:'☍'};
-import {paint,degrees,roman,glyphs} from './wheel.js';
+import {paint,degrees,roman} from './wheel.js';
 import {setChat,clearChat} from './assistant.js';
 const sideTabs=[...document.querySelectorAll('#rightTabs [role=tab]')];
 function showPanel(selected){
@@ -438,7 +438,7 @@ function details(i){
  const [d,v]=p[i];
  const position=mode==='synastry'?'① Дом '+roman[houseOf(d,result.houses)-1]+' · ② Дом '+roman[houseOf(d,result.outer.houses)-1]
     :(tab===4?'Дом натала ':'Дом ')+roman[houseOf(d,h)-1];
- return [glyphs[i],names[i],format(d)+(v<0?' ℞':''),names[i]+' · '+format(d,true)+'\n'+position+'\n'+(v<0?'Ретроградное':'Прямое')+' движение · '+v.toFixed(4)+'°/сут.']
+ return ['QRSTUVWXYZgqi'[i],names[i],format(d)+(v<0?' ℞':''),names[i]+' · '+format(d,true)+'\n'+position+'\n'+(v<0?'Ретроградное':'Прямое')+' движение · '+v.toFixed(4)+'°/сут.']
 }
 function rows(){
  tabs.forEach((b,i)=>b.classList.toggle('on',i===tab));

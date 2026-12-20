@@ -236,6 +236,18 @@ function render(i){
     const control=input(l,key,'number',title,min,max);control.step=key==='line'?0.1:1;
     box.append(field(title,control,min+' – '+max))
    }
+   const license=el('details'),notice=el('pre','Загрузка…');
+   notice.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 monospace';
+   license.append(el('summary','Astronomicon © 2021 Roberto Corona · SIL Open Font License 1.1'),notice);
+   license.ontoggle=async()=>{
+     if(!license.open)return;
+     try{
+       const response=await fetch('./OFL-License.txt');
+       if(!response.ok)throw Error();
+       notice.textContent=await response.text()
+     }catch{notice.textContent='Не удалось загрузить OFL-License.txt. Откройте раздел ещё раз.'}
+   };
+   box.append(el('h3','Лицензия шрифта'),license);
  }else if(i===8)atlas(box);
 
  else if(i===9)connection(box,draft.ai);

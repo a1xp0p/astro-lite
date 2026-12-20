@@ -1,3 +1,4 @@
+@font-face{font-family:Astro;src:url(Astronomicon.ttf)}
 :root{--ink:#193548;--line:#dedbd1;--gold:#92662f;--muted:#60717a;--paper:#fcfbf7;color:var(--ink);font:15px/1.4 "Segoe UI",sans-serif}
 *{box-sizing:border-box}
 body,h1,h2{margin:0}body{background:var(--paper)}
@@ -65,7 +66,7 @@ main{grid-template-rows:minmax(0,1fr)}
 @media(max-width:880px){main{grid-template-rows:minmax(0,1fr) 170px}}
 
 nav{display:grid;grid-template-columns:1fr 1fr}
-#rows .planet{font-family:"Segoe UI Symbol","Apple Symbols","Noto Sans Symbols 2",sans-serif}
+#rows .planet{font-family:Astro}
 #rows .on b{color:inherit}
 @media(max-width:880px){nav button{padding:3px 0}}
 [hidden]{display:none!important}
@@ -369,7 +370,7 @@ svg.chainMap{width:100%;height:auto;max-width:420px;margin:0 auto 8px}
 .chainEdge polyline{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linejoin:round}
 .chainSymbol{cursor:pointer;outline:none}
 .chainSymbol circle{fill:#fff;stroke:#9cb1bb;stroke-width:1.5}
-.chainSymbol text{font:23px "Segoe UI Symbol","Apple Symbols","Noto Sans Symbols 2",sans-serif;fill:var(--ink);pointer-events:none}
+.chainSymbol text{font:23px Astro;fill:var(--ink);pointer-events:none}
 .chainSymbol.cycle circle{stroke:#287661;fill:#e2f2eb}
 .chainSymbol.cycle .domicile{fill:none;stroke-width:1}
 .chainSymbol.cycle text{fill:#125342}

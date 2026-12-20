@@ -1,6 +1,6 @@
 // Натальная карта. Геометрия и оформление модулей Настройки и ОтрисовкаКарты.
 const planetInk=['#DAA520','#555','#8B7D3C','#C0506A','#CC3300','#806B40','#555','#008B8B','#2E5090','#7B3F7C','#666','#6B6040','#666'];
-export const glyphs=[...'☉☽☿♀♂♃♄♅♆♇☊⚷☋'].map(c=>c+'\ufe0e');
+export const glyphs='QRSTUVWXYZgqi';
 const signInk=['#fae5e6','#e2f7da','#FDEF2F','#F3FBFB'];
 const angles={0:['ASC','#C03030'],3:['IC','#3A7D44'],6:['DSC','#2E7DB5'],9:['MC','#0050FF']};
 export const roman='I II III IV V VI VII VIII IX X XI XII'.split(' ');
@@ -89,7 +89,7 @@ function paintElements(wheel,svg,planets,asc,visible,sectors){
      let x=left+(width-step*n)/2;
      for(const symbol of cell){
        const span=step*units(symbol);
-       const t=symbol==='Asc'?text(x+span/2,y+10,symbol,step*.8):text(x+span/2,y+10,symbol,step,'Segoe UI Symbol, Apple Symbols, Noto Sans Symbols 2, sans-serif');
+       const t=symbol==='Asc'?text(x+span/2,y+10,symbol,step*.8):text(x+span/2,y+10,symbol,step,'Astro');
        t.dataset.key=symbol==='Asc'?'1-0':'0-'+glyphs.indexOf(symbol);
        x+=span;
      }
@@ -128,7 +128,7 @@ export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc
  }
  ring(wheel,center,edge,'none','#bbb',1.5);
  ring(wheel,center,inner,'none','#bbb',1);
- for(let i=0;i<12;i++)label(group("6-"+i),pos(30*i+15,middle),String.fromCharCode(0x2648+i)+'\ufe0e',look.sign,signInk[i%4],'Segoe UI Symbol, Apple Symbols, Noto Sans Symbols 2, sans-serif',{'font-weight':'bold'});
+ for(let i=0;i<12;i++)label(group("6-"+i),pos(30*i+15,middle),String.fromCharCode(65+i),look.sign,signInk[i%4],'Astro',{'font-weight':'bold'});
  ring(wheel,center,inner,'#f9f9f9','#bbb',.8);
  function houseLayer(cusps,second){
  const split=!!outer?.houses;
@@ -180,7 +180,7 @@ export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc
    line(g,dot,pos(display,outer?radius-13:inner+14),ink,.4,{'stroke-dasharray':'2,2',opacity:.5});
    if(second)ring(g,dot,2.5,'#fff',ink,1);else ring(g,dot,2,ink);
    ring(g,xy,18,'transparent');
-   label(g,xy,glyphs[i],outer?look.double:look.planet,ink,'Segoe UI Symbol, Apple Symbols, Noto Sans Symbols 2, sans-serif');
+   label(g,xy,glyphs[i],outer?look.double:look.planet,ink,'Astro');
    label(g,pos(display,outer?radius+25:radius+32),degrees(d,true),look.degree-(outer?2:0),'#888');
    if(bodies[i][1]<0)label(g,[xy[0]+12,xy[1]+12],'R',look.degree-(outer?2:0),'#CC0000',undefined,{'font-style':'italic'})
  }
