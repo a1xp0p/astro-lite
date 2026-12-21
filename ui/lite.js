@@ -495,6 +495,11 @@ function houseOf(d,cusps){
  const index=cusps.findIndex((start,j)=>(d-start+360)%360<(cusps[(j+1)%12]-start+360)%360);
  return index<0?1:index+1
 }
+import {formatSpeed} from './speed.js';
+$('telegramNews').onclick=()=>invoke('open_news').catch(e=>message(e,true));
+function speedText(i,v,digits){
+ return formatSpeed(i,v,prefs.chartData.speedUnit,tab===4&&mode==='direction',digits)
+}
 function details(i){
  const p=tab===4?result.outer.planets:result.planets;
  const h=tab===5||tab===4&&mode==='synastry'?result.outer.houses:result.houses,a=result.aspects;
@@ -511,7 +516,7 @@ function details(i){
  const [d,v]=p[i];
  const position=mode==='synastry'||mode==='solar'?'① Дом '+roman[houseOf(d,result.houses)-1]+' · ② Дом '+roman[houseOf(d,result.outer.houses)-1]
     :(tab===4?'Дом натала ':'Дом ')+roman[houseOf(d,h)-1];
- return [glyphs[i],names[i],format(d)+(v<0?' ℞':''),names[i]+' · '+format(d,true)+'\n'+position+'\n'+(v<0?'Ретроградное':'Прямое')+' движение · '+v.toFixed(4)+'°/сут.']
+ return [glyphs[i],names[i],format(d)+(v<0?' ℞':''),names[i]+' · '+format(d,true)+'\n'+position+'\n'+(v<0?'Ретроградное':'Прямое')+' движение · '+speedText(i,v,4)]
 }
 function rows(){
  tabs.forEach((b,i)=>b.classList.toggle('on',i===tab));
@@ -535,8 +540,8 @@ function rows(){
      const badge=element('span',status);badge.className='dignity';b.append(badge)
    }
    if(prefs.chartData.speed){
-     const v=element('span',speed.toFixed(5)+'°/сут.');
-     v.className='planetSpeed';v.title='Скорость по долготе, градусов в сутки';b.append(v)
+     const v=element('span',speedText(i,speed));
+     v.className='planetSpeed';v.title=v.textContent.endsWith('%')?'Процент от средней скорости · '+speed.toFixed(5)+'°/сут.':'Скорость по долготе, градусов в сутки';b.append(v)
    }
  }
  if(tab===1||tab===5)b.firstChild.className='houseNumber';

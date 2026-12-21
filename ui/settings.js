@@ -14,7 +14,7 @@ import {directoryAI} from './tool-editor.js';
 import {config,connection,validateAI} from './ai-settings.js';
 const defaults={ai:config,tools:emptyCatalog(),
  version:4,linkDirections:true,cities:{},system:'placidus',origin:'asc',
- synastryAries:true,chartData:{chains:true,speed:true,dignities:true},
+ synastryAries:true,chartData:{chains:true,speed:true,speedUnit:'degrees',dignities:true},
  rules:{visible:names.map((_,i)=>i!==11),enabled:names.map((_,i)=>i<10),receptions:true,common:orbDefaults.map(()=>angles.map(()=>0)),orbs:planetDefaults},
  look:{inner:200,outer:360,planet:30,double:26,degree:14,sign:100,house:15,line:1,signColors:defaultSignColors,aspectColors:defaultAspectColors,colors:['#f7d4d6','#cbe8bc','#fbf7c6','#ddf6fd']},
  descriptions
@@ -268,7 +268,9 @@ function render(i,kind){
     toggle(draft,'synastryAries','Автоматически строить синастрические карты от 0 градусов Овна'))
  }else if(i===11){
    box.append(toggle(draft.chartData,'chains','Цепочки по диспозиции'),
-     toggle(draft.chartData,'speed','Скорость планет (°/сут.)'),
+     toggle(draft.chartData,'speed','Скорость планет'),
+     field('Единицы скорости',select(draft.chartData,'speedUnit',{degrees:'Градус в сутки',percent:'Процент от средней'}),
+       '100% — средняя скорость тела по модулю. Минус означает ретроградное движение. Для оси Вертекса всегда показаны градусы в сутки.'),
      toggle(draft.chartData,'dignities','Обитель, экзальтация, изгнание и падение'),
      el('small','Цепочки строятся по обителям. Если у знака два управителя, показаны обе ветви.'))
  }else if(i===1){
@@ -351,7 +353,7 @@ export function setupSettings(apply,guard){
  tree.append(check,status);
  $('settings').onclick=()=>{
    prefsTouched=false;draft=structuredClone(prefs);$('workspace').hidden=true;$('preferences').hidden=false;
-   for(const b of document.querySelectorAll('header button'))b.disabled=b.id!=='feedbackOpen';
+   for(const b of document.querySelectorAll('header button'))b.disabled=!['feedbackOpen','telegramNews'].includes(b.id);
    $('settings').classList.add('on');$('prefError').textContent='';render(0)
  };
  $('cancelPrefs').onclick=close;

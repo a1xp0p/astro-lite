@@ -26,8 +26,8 @@ export async function library({destination,modes,choose,openRecord,showDialog,op
    pane.append(filters)
  }
  pane.append(search,list,footer);
- const column=node('div'),importButton=node('button','Импорт');
- importButton.id='importZet';importButton.title='Импорт из ZET';importButton.onclick=openZet;
+ const column=node('div'),importButton=node('button','Импорт из Zet');
+ importButton.id='importZet';importButton.title='Импорт из Zet';importButton.onclick=openZet;
  column.className='libraryFolders';column.append(side,importButton);wrap.append(column,pane);
  showDialog('Мои карты'+' · '+destination,wrap);
  const dialog=wrap.closest('dialog');search.focus();

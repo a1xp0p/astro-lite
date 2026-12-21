@@ -234,6 +234,25 @@ fn update_started() {
 }
 
 #[tauri::command]
+fn open_news() -> Result<(), &'static str> {
+    let launcher = if cfg!(windows) {
+        "explorer.exe"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let mut child = std::process::Command::new(launcher)
+        .arg("https://t.me/astrolite_news")
+        .spawn()
+        .map_err(|_| "Не удалось открыть Telegram. Адрес канала — https://t.me/astrolite_news")?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+#[tauri::command]
 fn font_license() -> &'static str {
     include_str!("../ui/OFL-License.txt")
 }
@@ -260,6 +279,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            open_news,
             font_license,
             backup::export_profile,
             backup::inspect_profile,
