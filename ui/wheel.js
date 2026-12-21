@@ -1,7 +1,7 @@
 // Натальная карта. Геометрия и оформление модулей Настройки и ОтрисовкаКарты.
 const planetInk=['#DAA520','#555','#8B7D3C','#C0506A','#CC3300','#806B40','#555','#008B8B','#2E5090','#7B3F7C','#666','#6B6040','#666'];
 export const glyphs='QRSTUVWXYZgqi';
-const signInk=['#fae5e6','#e2f7da','#FDEF2F','#F3FBFB'];
+export const defaultSignColors=['#fae5e6','#e2f7da','#fdef2f','#f3fbfb'];
 const angles={0:['ASC','#C03030'],3:['IC','#3A7D44'],6:['DSC','#2E7DB5'],9:['MC','#0050FF']};
 export const roman='I II III IV V VI VII VIII IX X XI XII'.split(' ');
 const styles={0:['#0e0fe5','2,2',''],60:['#8ee02d','4,3','✶'],90:['#d5374c','','□'],120:['#29e332','','△'],180:['#e22ba6','','']};
@@ -101,7 +101,7 @@ function paintElements(wheel,svg,planets,asc,visible,sectors){
 
 export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc=h[0]},prefs,current){
  wheel.setAttribute('viewBox',current?'-90 -90 1030 1030':'0 0 850 850');
- const {look,rules}=prefs,{inner,outer:edge,colors:sectors}=look;
+ const {look,rules}=prefs,{inner,outer:edge,colors:sectors,signColors=defaultSignColors}=look;
  const middle=(inner+edge)/2,start=prefs.origin==='aries'?0:asc;
  wheel.replaceChildren();
  const group=key=>svg(wheel,'g',{'data-key':key});
@@ -129,7 +129,7 @@ export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc
  }
  ring(wheel,center,edge,'none','#bbb',1.5);
  ring(wheel,center,inner,'none','#bbb',1);
- for(let i=0;i<12;i++)label(group("6-"+i),pos(30*i+15,middle),String.fromCharCode(65+i),look.sign,signInk[i%4],'Astro',{'font-weight':'bold'});
+ for(let i=0;i<12;i++)label(group("6-"+i),pos(30*i+15,middle),String.fromCharCode(65+i),look.sign,signColors[i%4],'Astro',{'font-weight':'bold'});
  ring(wheel,center,inner,'#f9f9f9','#bbb',.8);
  function houseLayer(cusps,second){
  const split=!!outer?.houses;

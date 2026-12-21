@@ -2,7 +2,7 @@
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Astro Lite 0.8.10</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
+<title>Astro Lite 0.8.11</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
 </head><body>
 <header><button id="new">＋ Новая карта</button><button id="library">Мои карты</button><button id="settings">Настройки</button><button id="feedbackOpen">Обратная связь</button>
 <div id="modes" role="group" aria-label="Вид карты"><button data-mode="natal" class="on">Натал</button><button data-mode="synastry">Синастрия</button><button data-mode="transit">Транзит</button><button data-mode="direction">Дирекция</button><button data-mode="solar">Соляр</button></div>
@@ -43,7 +43,9 @@
 </form>
 <div id="solarInfo" hidden></div><label id="highlight" hidden><input type="checkbox" id="transitLight"> Подсветить транзиты</label>
 <div id="steps"></div>
-<div class="lifeButtons"><button id="rectMode" data-life="rect" aria-pressed="false" disabled>Ректификация</button></div>
+<div class="lifeButtons"><button id="rectMode" data-life="rect" aria-pressed="false" disabled>Ректификация</button>
+ <label id="rectifiedLabel" title="Отметка сохраняется с картой и относится к основному наталу"><input type="checkbox" id="rectified"> Карта ректифицирована</label>
+</div>
 <div id="toolbar"><button id="minus" title="Уменьшить">−</button><button id="fit" title="По размеру окна">100%</button><button id="plus" title="Увеличить">+</button></div>
 </aside>
 <section id="center"><button id="expand" hidden aria-label="Показать левую панель">→</button><div id="viewport"><svg id="wheel" viewBox="0 0 850 850" aria-label="Зодиакальный круг"></svg></div></section>

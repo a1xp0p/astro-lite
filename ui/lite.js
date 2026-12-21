@@ -50,6 +50,7 @@ function input(){
  lat:$('lat').value===''?null:+$('lat').value,lon:$('lon').value===''?null:+$('lon').value,offset:$('offset').value===''?null:Math.round(3600*Number($('offset').value)),system:prefs.system};
  const previous=slot?partner:base;
  if(previous?.zet)data.zet=previous.zet;
+ data.rectified=previous?.rectified===true;
  if(previous?.originalDate&&previous.name===data.name&&previous.lat===data.lat&&previous.lon===data.lon&&previous.date.slice(0,16)===data.date.slice(0,16)&&(previous.date.slice(17)||'00')===(data.date.slice(17)||'00'))data.originalDate=previous.originalDate;
  return data
 }
@@ -90,7 +91,7 @@ function showSource(){
 function blockSave(disabled){$('save').disabled=$('saveAs').disabled=disabled}
 function fields(x){
  const date=x.date==='T'?'':x.date.length===16?x.date+':00':x.date;
- return JSON.stringify([x.name?.trim(),date,x.place?.trim(),x.lat,x.lon,x.zone||'',x.offset])
+ return JSON.stringify([x.name?.trim(),date,x.place?.trim(),x.lat,x.lon,x.zone||'',x.offset,x.rectified===true])
 }
 function remember(all=false){
  cleanBase=fields(base);
@@ -122,7 +123,19 @@ function capture(){
  else if(mode==='synastry')partner=input()
 }
 function short(x){return [x.name||x.place,stamp(x.date)].filter(Boolean).join(' · ')}
+function syncRectification(){
+ const marked=base.rectified===true;
+ $('rectified').checked=marked;
+ $('rectMode').textContent=marked?'Прогноз':'Ректификация';
+ $('rectMode').dataset.life=marked?'forecast':'rect'
+}
+$('rectified').onchange=()=>{
+ base.rectified=$('rectified').checked;
+ if(record)record.input.rectified=base.rectified;
+ syncRectification()
+};
 function editor(index){
+ syncRectification();
  slot=index;closeHits();showSource();
  const target=slot===1&&timed();
  const solar=slot===1&&mode==='solar';
@@ -233,7 +246,7 @@ function compute(x){
 }
 function display(x,m,keepView){
  const {second}=x;
- record=x;result=m;
+ x.input.rectified=base.rectified===true;record=x;result=m;
  const lines=[(x.mode==='solar'?'① Натал · ':m.outer?'① ':'')+short(x.input)+' · '+utc(m.offset)];
  if(x.mode==='solar'){
    const place=second.place||[second.lat,second.lon].join(', ');
@@ -348,7 +361,7 @@ function openRecord(file){
  mode=file.mode||'natal';base=file.input;
  meeting=mode==='solar'?file.meeting??null:null;
  if(mode==='solar')solarYear=file.year;
- partner=mode==='synastry'?file.second:{...base,date:'',name:''};
+ partner=mode==='synastry'?file.second:{...base,date:'',name:'',rectified:false};
  eventTime=timed()?{date:file.second.date,offset:file.second.offset}:currentTime();
  clearMap();editor(mode==='natal'?0:1);remember(true);calculate()
 }

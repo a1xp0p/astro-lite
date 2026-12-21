@@ -387,8 +387,9 @@ svg.chainMap{width:100%;height:auto;max-width:420px;margin:0 auto 8px}
 .panelHead button,#expand{font-size:19px;line-height:1;padding:5px 10px}
 #center{position:relative}
 #expand{position:absolute;left:8px;top:8px;z-index:3}
+#rectifiedLabel{display:flex;align-items:center;gap:7px;cursor:pointer;padding:3px 0}
+#rectifiedLabel input,#highlight input{width:auto;margin:0;accent-color:#216151}
 #highlight{display:flex;align-items:center;margin-top:8px;gap:7px;cursor:pointer}
-#highlight input{width:auto;margin:0;accent-color:#216151}
 #solarInfo{margin-top:8px;padding:8px;border-radius:8px;background:#e6f0ec;color:#175949;font-size:14px}
 #eventList .chatHead{flex-wrap:wrap}
 #eventList #eventScroll{flex:1;min-height:135px}

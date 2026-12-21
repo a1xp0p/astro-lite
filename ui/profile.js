@@ -1,10 +1,10 @@
 import {prefs} from './settings.js';
 import {nativeId} from './ai-engine.js';
-import {spheres,rectData,forecastData,analyze,rulesFor} from './periods.js';
+import {spheres,rectData,forecastSource,forecastData,analyze,rulesFor} from './periods.js';
 const {invoke}=window.__TAURI__.core;
 const $=id=>document.getElementById(id);
 const dialog=$('life'),body=$('lifeBody'),status=$('lifeStatus');
-let input,native,house,openChart,profile,busy=false,cancelled=false,dirty=false,section,failed=false;
+let input,chart,native,house,openChart,profile,busy=false,cancelled=false,dirty=false,section,failed=false;
 export function editingLife(){return busy || (dirty && (dialog.open || embedded()))}
 const fmt=d=>d.slice(0,10).split('-').reverse().join('.')+(d.length>10?' '+d.slice(11):'');
 const el=(tag,s='',cls='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=s;return e};
@@ -122,7 +122,7 @@ function rectification(){
  out.append(el('h3','Предложено · '+fmt(r.date)+' ('+(r.shift>0?'+':'')+r.shift+' мин)'));
  if(Math.abs(r.shift)===r.radius)out.append(el('p','Выбрана граница диапазона. Для сравнения проверьте более широкий интервал, если он допустим.'));
  if(active)out.append(line(button('Открыть вариант карты',()=>open(r.date)),button('Исходная карта',()=>open(input.date))));
- else out.append(el('p','Архив · события или параметры карты изменились. Для прогноза повторите расчёт.'));
+ else out.append(el('p','Архив · события или параметры карты изменились. Для обновления связей повторите расчёт.'));
  out.append(el('p',r.reason,'lifeText'));
  const table=el('table');const head=table.createTHead().insertRow();
  for(const h of ['Планета','Сфера','Событие','Основание'])head.append(el('th',h));
@@ -147,7 +147,7 @@ function embed(){
  chartButton?.classList.remove('on');chartButton?.setAttribute('aria-pressed','false');
  $('rectMode').classList.add('on');$('rectMode').setAttribute('aria-pressed','true');
  $('viewport').hidden=true;
- for(const id of ['editor','switch','steps','toolbar','eventList'])$(id).inert=true;
+ for(const id of ['editor','switch','steps','toolbar','rectifiedLabel','eventList'])$(id).inert=true;
  $('center').append(dialog);dialog.show()
 }
 function hideLife(){
@@ -155,7 +155,7 @@ function hideLife(){
  if(!embedded())return;
  document.body.append(dialog);
  $('viewport').hidden=false;
- for(const id of ['editor','switch','steps','toolbar','eventList','chatPanel'])$(id).inert=false;
+ for(const id of ['editor','switch','steps','toolbar','rectifiedLabel','eventList','chatPanel'])$(id).inert=false;
  $('rectMode').classList.remove('on');$('rectMode').setAttribute('aria-pressed','false');
  chartButton?.classList.add('on');chartButton?.setAttribute('aria-pressed','true')
 }
@@ -164,22 +164,26 @@ function open(date){
  hideLife();openChart({...input,date,originalDate:input.date})
 }
 function forecast(){
- const r=current();
+ const r=forecastSource(chart,current());
  const today=new Date();
  const start=new Date(Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())),end=new Date(start);end.setUTCDate(end.getUTCDate()+30);
  const from=field('С','date',profile.from||start.toISOString().slice(0,10));
  const to=field('По','date',profile.to||end.toISOString().slice(0,10));
  const go=button('Составить прогноз',()=>run('forecast',{from:from.lastChild.value,to:to.lastChild.value}),'primary');
- go.disabled=!r?.links.length;
+ go.disabled=!r;
  body.replaceChildren(line(from,to,go),
- el('p',go.disabled?'Нужна актуальная ректификация со связями планет и событий.':'Время для прогноза · '+fmt(r.date)+' · связей '+r.links.length),
- el('small','Для каждого дня рассчитываются транзиты и дирекции в 12:00 UTC. В запрос попадут ближайшие контакты по интервалам, события и сохранённые выводы ректификации. Прогноз является символической интерпретацией.'));
+ el('p',go.disabled?'Нужна актуальная ректификация со связями планет и событий.':r.fromChart?'Время рождения из карты · '+fmt(r.date):'Время для прогноза · '+fmt(r.date)+' · связей '+r.links.length),
+ el('small','Для каждого дня рассчитываются транзиты и дирекции в 12:00 UTC. В запрос попадут ближайшие контакты по интервалам и, если есть, события и связанные с ними планеты. Прогноз является символической интерпретацией.'));
  history(profile.forecasts,(f,out)=>{
- out.append(el('h3',fmt(f.from)+' — '+fmt(f.to)),el('small','Ректификация от '+f.source+' · '+fmt(f.date)),el('p',f.answer,'lifeText'))
+ out.append(el('h3',fmt(f.from)+' — '+fmt(f.to)),el('small',(f.fromChart?'Время рождения из карты':'Ректификация от '+f.source)+' · '+fmt(f.date)),el('p',f.answer,'lifeText'))
  })
 }
+function showLifeTitle(tab){
+ const date=tab==='forecast'&&chart.rectified?chart.date:input.date;
+ $('lifeTitle').textContent=(input.name||input.place||'Натив')+' · '+fmt(date)
+}
 function draw(tab){
- section=tab;
+ section=tab;showLifeTitle(tab);
  for(const b of dialog.querySelectorAll('[data-tab]'))b.classList.toggle('on',b.dataset.tab===tab);
  ({events,rect:rectification,forecast})[tab]();body.scrollTop=0
 }
@@ -206,10 +210,11 @@ async function run(kind,args){
  const result=await analyze(ctx,prepared,events);
  profile.results.unshift({...info,tools:ctx.usedTools,...result,events:structuredClone(events),...args})
  }else{
- const source=current();
+ const source=forecastSource(chart,current());
+ if(!source)throw Error('Для прогноза нужна актуальная ректификация.');
  const prepared=await forecastData(ctx,events,source,args.from,args.to);
  const answer=await analyze(ctx,prepared,events);
- profile.forecasts.unshift({...info,tools:ctx.usedTools,...args,answer,source:source.created,date:source.date})
+ profile.forecasts.unshift({...info,tools:ctx.usedTools,...args,answer,fromChart:!!source.fromChart,source:source.created,date:source.date})
  }
  dirty=true;draw(kind);await store();notify('Результат сохранён для этого натива.')
  }catch(e){notify(String(e.message||e))}
@@ -225,11 +230,11 @@ export function setupLife(getRecord,findHouse,open){
  house=findHouse;openChart=open;
  const show=async tab=>{
  const x=getRecord();if(!x||dialog.open)return;
- input={...x.input,date:x.input.originalDate||x.input.date};native=nativeId(input);
+ chart=x.input;input={...chart,date:chart.originalDate||chart.date};native=nativeId(input);
  profile=null;dirty=false;failed=false;body.replaceChildren();notify('Загрузка…');
- $('lifeTitle').textContent=(input.name||input.place||'Натив')+' · '+fmt(input.date);
+ showLifeTitle(tab);
  $('lifePrivacy').textContent='Профиль хранится локально без шифрования. При запуске анализа '+prefs.ai.model+' получит даты, события, описания и расчёты. Не указывайте лишние личные данные. Обычный чат их не получает.';
- if(tab==='rect')embed();else dialog.showModal();
+ if(tab==='rect'||tab==='forecast')embed();else dialog.showModal();
  lock(true);
  try{
  const rows=await invoke('native_profile',{native,data:null});
@@ -240,7 +245,7 @@ export function setupLife(getRecord,findHouse,open){
  };
  function switchTab(tab){
    if(busy||failed)return;
-   if(tab==='rect')embed();
+   if(tab==='rect'||tab==='forecast')embed();
    draw(tab);notify(dirty?'Изменения не записаны':'')
  }
  for(const b of document.querySelectorAll('[data-life]'))b.onclick=()=>embedded()?switchTab(b.dataset.life):show(b.dataset.life);
