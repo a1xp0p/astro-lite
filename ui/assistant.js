@@ -5,6 +5,7 @@ const $=id=>document.getElementById(id),{invoke}=window.__TAURI__.core;
 const cache=new Map(),thread=$('thread'),prompt=$('prompt'),picker=$('dialogs'),method=$('method');
 const chatModel=$('chatModel');
 let current,context,job;
+export function editingChat(){return !!job || !!prompt.value.trim() || [...cache.values()].some(c=>c.unsaved)}
 function resetModel(){
  if(current)current.override=null;
  const id=providerId(prefs.ai);

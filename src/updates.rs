@@ -148,6 +148,14 @@ pub async fn get_update(app: tauri::AppHandle, version: String) -> Result<String
     {
         return Err("Контрольная сумма или размер не совпали. Файл отклонён.");
     }
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    if name.ends_with("Portable.zip") {
+        tauri::async_runtime::spawn_blocking(move || crate::portable::prepare(bytes, v))
+            .await
+            .map_err(|_| "Не удалось подготовить обновление.")??;
+        app.exit(0);
+        return Ok("Устанавливаем обновление и перезапускаем Astro Lite…".into());
+    }
     let io = "Не удалось сохранить файл в Загрузки.";
     let folder = app.path().download_dir().map_err(|_| io)?;
     let dir = folder.join(format!("Astro-Lite-{v}-{}", uuid::Uuid::new_v4().simple()));
@@ -171,12 +179,7 @@ pub async fn get_update(app: tauri::AppHandle, version: String) -> Result<String
     }
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("open").arg(&dir).spawn();
-    if name.ends_with("Portable.zip") {
-        return Ok(format!(
-            "SHA-256 проверен. Закройте Astro Lite. Извлеките содержимое папки из архива в текущую папку программы с заменой файлов. Оставьте Profiles рядом с AstroLite.exe. Архив — {}",
-            path.display()
-        ));
-    }
+
     Ok(format!(
         "SHA-256 проверен. Закройте Astro Lite и обновите приложение из файла {}.",
         path.display()

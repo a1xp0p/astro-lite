@@ -5,6 +5,8 @@ mod engine;
 mod groups;
 mod library;
 mod mail;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod portable;
 mod updates;
 use engine::{Atlas, Input, Map};
 use std::{fs, io::Write, path::PathBuf};
@@ -224,7 +226,16 @@ fn save_preferences(folder: State<Archive>, data: serde_json::Value) -> Result<(
     save().map_err(|_| "Не удалось сохранить настройки. Проверьте права на папку карт.")
 }
 
+#[tauri::command]
+fn update_started() {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    portable::started();
+}
 fn main() {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    if portable::helper() {
+        return;
+    }
     tauri::Builder::default()
         .manage(ai::Job::default())
         .manage(Atlas::load())
@@ -244,6 +255,7 @@ fn main() {
             engine::orb_defaults,
             engine::solar,
             engine::current_planets,
+            update_started,
             updates::latest_release,
             updates::get_update,
             ai::native_profile,

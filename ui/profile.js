@@ -5,6 +5,7 @@ const {invoke}=window.__TAURI__.core;
 const $=id=>document.getElementById(id);
 const dialog=$('life'),body=$('lifeBody'),status=$('lifeStatus');
 let input,native,house,openChart,profile,busy=false,cancelled=false,dirty=false,section,failed=false;
+export function editingLife(){return busy || (dirty && (dialog.open || embedded()))}
 const fmt=d=>d.slice(0,10).split('-').reverse().join('.')+(d.length>10?' '+d.slice(11):'');
 const el=(tag,s='',cls='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=s;return e};
 function button(s,fn,cls=''){const b=el('button',s,cls);b.onclick=fn;return b}

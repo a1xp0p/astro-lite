@@ -1,6 +1,6 @@
 [package]
 name = "astro-lite"
-version = "0.8.8"
+version = "0.8.9"
 edition = "2024"
 
 [build-dependencies]
@@ -17,5 +17,9 @@ keyring = { version = "3.6", features = ["windows-native","apple-native","sync-s
 sha2 = "0.11"
 uuid = {version = "1", features = ["v4"]}
 tokio = {version = "1", features = ["time","sync","macros"]}
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
 [profile.dev]
 debug = 0

@@ -1,14 +1,14 @@
 import './layout.js';
-import {checkUpdates} from './updates.js';
-import {setupLife} from './profile.js';
+import {setupUpdates} from './updates.js';
+import {setupLife,editingLife} from './profile.js';
 const $=id=>document.getElementById(id),{invoke}=window.__TAURI__.core;
 import {names,signs,aspects,angles} from './descriptions.js';
 import {dignity} from './dignities.js';
 import {showChains} from './chains.js';
-import {prefs,readPrefs,setupSettings} from './settings.js';
+import {prefs,readPrefs,setupSettings,editingSettings} from './settings.js';
 const aspectIcon={0:'☌',60:'⚹',90:'□',120:'△',180:'☍'};
 import {paint,degrees,roman} from './wheel.js';
-import {setChat,clearChat} from './assistant.js';
+import {setChat,clearChat,editingChat} from './assistant.js';
 const sideTabs=[...document.querySelectorAll('#rightTabs [role=tab]')];
 function showPanel(selected){
  for(const b of sideTabs){
@@ -574,5 +574,16 @@ setupSettings(()=>{
  clearMap();
  if($('editor').checkValidity())calculate();else changed()
 });
-void checkUpdates();
 try{await readPrefs();reset()}catch(e){reset();$('region').textContent=String(e)}
+setupUpdates((run,notify)=>{
+ if(editingSettings())return notify('Сначала запишите изменения в настройках или отмените их.');
+ if(editingLife())return notify('Сохраните изменения или завершите расчёт в разделе событий.');
+ if(editingChat())return notify('Завершите работу с текущим сообщением ИИ перед перезапуском.');
+ if(document.querySelector('.feedbackForm button:disabled'))return notify('Дождитесь отправки сообщения.');
+ if([...document.querySelectorAll('.feedbackForm input,.feedbackForm textarea')].some(el=>el.value.trim()))
+   return notify('В разделе «Обратная связь» остался черновик. Отправьте или очистите его перед обновлением.');
+ beforeReplace(saved=>{
+   if(saved){remember();showSource()}
+   run()
+ })
+});

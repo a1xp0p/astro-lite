@@ -285,7 +285,12 @@ function close(){
  for(const b of document.querySelectorAll('header button'))b.disabled=false;
  $('settings').classList.remove('on')
 }
+let prefsTouched=false;
+export function editingSettings(){
+ return !$('preferences').hidden && (prefsTouched || $('savePrefs').disabled || JSON.stringify(draft)!==JSON.stringify(prefs))
+}
 export function setupSettings(apply){
+ $('page').addEventListener('input',()=>{prefsTouched=true});
  callback=apply;
  const tree=$('tree'),dirs=el('details');dirs.open=true;dirs.append(el('summary','Справочники'));
  groups.forEach((g,i)=>{
@@ -303,7 +308,7 @@ export function setupSettings(apply){
  const status=el('small');status.id='updateStatus';status.setAttribute('role','status');
  tree.append(check,status);
  $('settings').onclick=()=>{
-   draft=structuredClone(prefs);$('workspace').hidden=true;$('preferences').hidden=false;
+   prefsTouched=false;draft=structuredClone(prefs);$('workspace').hidden=true;$('preferences').hidden=false;
    for(const b of document.querySelectorAll('header button'))b.disabled=b.id!=='feedbackOpen';
    $('settings').classList.add('on');$('prefError').textContent='';render(0)
  };
