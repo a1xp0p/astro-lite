@@ -209,6 +209,7 @@ function render(i){
  section=i;$('defaultPrefs').hidden=false;$('prefError').textContent='';
  const box=$('page');box.replaceChildren();box.scrollTop=0;
  for(const b of $('tree').querySelectorAll('button'))b.classList.toggle('on',+b.dataset.id===i);
+ $('tree').querySelector('button.on')?.scrollIntoView({block:'nearest'});
  box.append(el('small',i===11?'Настройки  /  Карты':i<4||i>=8?'Настройки':'Настройки  /  Справочники'),el('h2',groups[i]));
  const r=draft.rules,l=draft.look;
  if(i===0){
@@ -249,7 +250,6 @@ function render(i){
    };
    box.append(el('h3','Лицензия шрифта'),license);
  }else if(i===8)atlas(box);
-
  else if(i===9)connection(box,draft.ai);
  else if(i===10)directoryAI(box,draft);
  else directory(box,i-4)
