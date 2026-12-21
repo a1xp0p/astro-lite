@@ -1,4 +1,4 @@
-import {defaultSignColors} from './wheel.js';
+import {defaultSignColors,defaultAspectColors} from './wheel.js';
 import {checkUpdates} from './updates.js';
 import {names,angles,aspects,titles,sections,descriptions} from './descriptions.js';
 const {invoke}=window.__TAURI__.core;
@@ -15,7 +15,7 @@ const defaults={ai:config,tools:emptyCatalog(),
  version:4,linkDirections:true,cities:{},system:'placidus',origin:'asc',
  synastryAries:true,chartData:{chains:true,speed:true,dignities:true},
  rules:{visible:names.map((_,i)=>i!==11),enabled:names.map((_,i)=>i<10),receptions:true,common:orbDefaults.map(()=>angles.map(()=>0)),orbs:planetDefaults},
- look:{inner:200,outer:360,planet:30,double:26,degree:14,sign:100,house:15,line:1,signColors:defaultSignColors,colors:['#f7d4d6','#cbe8bc','#fbf7c6','#ddf6fd']},
+ look:{inner:200,outer:360,planet:30,double:26,degree:14,sign:100,house:15,line:1,signColors:defaultSignColors,aspectColors:defaultAspectColors,colors:['#f7d4d6','#cbe8bc','#fbf7c6','#ddf6fd']},
  descriptions
 };
 export let prefs=structuredClone(defaults);
@@ -27,8 +27,8 @@ function validate(d){
    const v=d.look[key];
    if(!Number.isFinite(v)||v<min||v>max)throw Error(title+' — укажите значение от '+min+' до '+max+'.')
  }
- for(const palette of [d.look.colors,d.look.signColors]){
-   if(!Array.isArray(palette)||palette.length!==4||!palette.every(x=>/^#[0-9a-f]{6}$/i.test(x)))throw Error('Проверьте цвета.')
+ for(const [palette,count] of [[d.look.colors,4],[d.look.signColors,4],[d.look.aspectColors,angles.length]]){
+   if(!Array.isArray(palette)||palette.length!==count||!palette.every(x=>/^#[0-9a-f]{6}$/i.test(x)))throw Error('Проверьте цвета.')
  }
  for(const row of Object.values(d.cities))checkCity(row);
  if(!Array.isArray(d.rules.common)||d.rules.common.length!==4||!d.rules.common.every(row=>row.length===5&&row.every(v=>Number.isFinite(v)&&v>=0&&v<=15)))throw Error("Проверьте общие орбисы.");
@@ -58,6 +58,7 @@ export async function readPrefs(){
      data.version=4
    }
    data.look.signColors??=[...defaultSignColors];
+   data.look.aspectColors??=[...defaultAspectColors];
    data.synastryAries??=true;
    data.chartData={...defaults.chartData,...data.chartData};
    data.ai??=structuredClone(config);data.tools=emptyCatalog(data.tools);
@@ -264,10 +265,11 @@ function render(i,kind){
  }else if(i===2){
    orbs(box,r)
  }else if(i===3){
-   for(const [key,title] of [['colors','Цвета фона зодиака'],['signColors','Цвета символов зодиака']]){
+   for(const [key,title] of [['colors','Цвета фона зодиака'],['signColors','Цвета символов зодиака'],['aspectColors','Цвета линий аспектов']]){
      const swatches=el('div','','swatches');
      swatches.dataset.palette=key;
-     ['Огонь','Земля','Воздух','Вода'].forEach((s,j)=>swatches.append(field(s,input(l[key],j,'color',title+' · '+s))));
+     const labels=key==='aspectColors'?angles.map(a=>aspects[a]+' '+a+'°'):['Огонь','Земля','Воздух','Вода'];
+     labels.forEach((s,j)=>swatches.append(field(s,input(l[key],j,'color',title+' · '+s))));
      box.append(el('h3',title),swatches)
    }
    for(const [key,title,min,max] of sizes){
@@ -282,9 +284,7 @@ function render(i,kind){
    license.ontoggle=async()=>{
      if(!license.open)return;
      try{
-       const response=await fetch('./OFL-License.txt');
-       if(!response.ok)throw Error();
-       notice.textContent=await response.text()
+       notice.textContent=await invoke('font_license')
      }catch{notice.textContent='Не удалось загрузить OFL-License.txt. Откройте раздел ещё раз.'}
    };
    box.append(el('h3','Лицензия шрифта'),license);

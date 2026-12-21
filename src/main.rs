@@ -231,6 +231,12 @@ fn update_started() {
     #[cfg(all(windows, target_arch = "x86_64"))]
     portable::started();
 }
+
+#[tauri::command]
+fn font_license() -> &'static str {
+    include_str!("../ui/OFL-License.txt")
+}
+
 fn main() {
     #[cfg(all(windows, target_arch = "x86_64"))]
     if portable::helper() {
@@ -252,6 +258,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            font_license,
             engine::orb_defaults,
             engine::solar,
             engine::current_planets,

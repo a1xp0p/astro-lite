@@ -435,7 +435,9 @@ svg.chainMap{width:100%;height:auto;max-width:420px;margin:0 auto 8px}
 .algorithmEmpty{background:var(--paper);padding:20px;text-align:center;border-radius:8px;color:var(--muted)}
 .algorithmDialog{width:min(590px,94vw);max-height:92vh}
 .algorithmDialog h2{margin-bottom:14px}
-.algorithmDialog .toggle{margin:0}
+.algorithmDialog .toggle{margin:0;justify-content:flex-start;gap:8px}
+.algorithmDialog .toggle input[type=checkbox]{flex:0 0 17px;width:17px;height:17px;margin:0;padding:0;accent-color:#216151}
+#page button[aria-pressed=true][data-address]{background:#216151;color:white}
 .algorithmDialog textarea[name=algorithm]{height:18vh;min-height:100px}
 .algorithmDialog .saveActions{justify-content:flex-end}
 .algorithmDialog[open] .saveActions{position:sticky;bottom:-24px;background:var(--paper);padding:10px 0}

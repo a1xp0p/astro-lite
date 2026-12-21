@@ -5,6 +5,8 @@ export const defaultSignColors=['#fae5e6','#e2f7da','#fdef2f','#f3fbfb'];
 const angles={0:['ASC','#C03030'],3:['IC','#3A7D44'],6:['DSC','#2E7DB5'],9:['MC','#0050FF']};
 export const roman='I II III IV V VI VII VIII IX X XI XII'.split(' ');
 const styles={0:['#0e0fe5','2,2',''],60:['#8ee02d','4,3','✶'],90:['#d5374c','','□'],120:['#29e332','','△'],180:['#e22ba6','','']};
+export const defaultAspectColors=Object.values(styles).map(([color])=>color);
+const aspectIndex=Object.keys(styles);
 const halo={'paint-order':'stroke',stroke:'#fff','stroke-width':2.5};
 const round=x=>Math.round(x*10)/10;
 const arc=(a,b)=>(b-a+360)%360;
@@ -155,7 +157,8 @@ export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc
  if(outer)ring(wheel,center,middle,'none','#bbb',1);
  aspects.forEach(([i,j,k,orb],n)=>{
    const g=group('2-'+n),a=pos(p[i][0],inner),b=pos((outer?.planets??p)[j][0],inner);
-   const [ink,dash,symbol]=styles[k];
+   const [fallback,dash,symbol]=styles[k];
+   const ink=look.aspectColors?.[aspectIndex.indexOf(String(k))]??fallback;
    const limit=outer?2:8;
    const opacity=round(.25+.65*(1-Math.min(limit,Math.round(orb*100)/100)/limit));
    line(g,a,b,'transparent',10);

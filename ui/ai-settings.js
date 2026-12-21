@@ -69,7 +69,12 @@ export function connection(box,a){
  const presets=el('div','','pair');
  function sync(){
    select.value=providerId(a);
-   presets.hidden=select.value!=='custom'
+   presets.hidden=select.value!=='custom';
+   for(const b of presets.children){
+     const active=a.url.trim().replace(/\/$/,'')===b.dataset.address;
+     b.classList.toggle('on',active);
+     b.setAttribute('aria-pressed',String(active))
+   }
  }
  function apply(p){
    Object.assign(a,endpoint(p));url.lastChild.value=a.url;model.lastChild.value=a.model;
@@ -84,7 +89,10 @@ export function connection(box,a){
  };
  for(const field of [url.lastChild,model.lastChild,auth.firstChild])field.addEventListener('input',sync);
  for(const [name,address] of [['Chat Completions','https://api.openai.com/v1/chat/completions'],['Ollama','http://127.0.0.1:11434/v1/chat/completions'],['LM Studio','http://127.0.0.1:1234/v1/chat/completions']]){
-   presets.append(button(name,()=>apply({url:address,model:'',auth:address.startsWith('https:')})))
+   const b=button(name,()=>{
+     if(!b.classList.contains('on'))apply({url:address,model:'',auth:address.startsWith('https:')})
+   });
+   b.dataset.address=address;presets.append(b)
  }
  sync();
  actions.append(button('Сохранить ключ',()=>manage('save')),button('Удалить ключ',()=>manage('forget')),status);
