@@ -1,9 +1,27 @@
 import {prefs} from './settings.js';
-import {catalog} from './ai-settings.js';
+import {catalog,providers,providerId,chatConfig} from './ai-settings.js';
 import {nativeId,chartTables,answer} from './ai-engine.js';
 const $=id=>document.getElementById(id),{invoke}=window.__TAURI__.core;
 const cache=new Map(),thread=$('thread'),prompt=$('prompt'),picker=$('dialogs'),method=$('method');
+const chatModel=$('chatModel');
 let current,context,job;
+function resetModel(){
+ if(current)current.override=null;
+ const id=providerId(prefs.ai);
+ const name=providers[id]?.label||prefs.ai.model||'Настроить ИИ';
+ chatModel.replaceChildren(new Option(name+' · по умолчанию',''));
+ for(const [key,p] of Object.entries(providers))if(key!==id)chatModel.add(new Option(p.label,key));
+ chatModel.value='';
+ $('modelNotice').textContent='';
+ chatModel.title=name+' · по умолчанию'
+}
+chatModel.onchange=()=>{
+ current.override=chatModel.value?{id:chatModel.value,default:prefs.ai}:null;
+ const ai=chatConfig(prefs.ai,chatModel.value);
+ chatModel.title=ai.url;
+ $('modelNotice').textContent=current.chats[current.index]?.length?'При отправке контекст этого диалога получит '+(providers[providerId(ai)]?.label||ai.model):'';
+ buttons()
+};
 function text(tag,s,cls=''){
  const e=document.createElement(tag);e.className=cls;e.textContent=s;return e
 }
@@ -13,7 +31,7 @@ function buttons(){
  for(const b of document.querySelectorAll('[data-life]'))b.disabled=!context||!!job;
  $('sendAI').disabled=!ready||!prompt.value.trim()||!!current.unsaved;
  $('stopAI').hidden=!job;$('sendAI').hidden=!!job;
- $('newChat').disabled=picker.disabled=method.disabled=prompt.disabled=$('showTables').disabled=!ready;
+ $('newChat').disabled=chatModel.disabled=picker.disabled=method.disabled=prompt.disabled=$('showTables').disabled=!ready;
  $('retrySave').hidden=!current?.unsaved||!!job;
  $('aiStatus').textContent=current?.status||''
 }
@@ -41,8 +59,7 @@ function render(){
  else thread.scrollTop=thread.scrollHeight
 }
 function refresh(){
- $('aiModel').textContent=prefs.ai.model||'Настроить ИИ';
- $('aiModel').title=prefs.ai.url;
+ resetModel();
  method.replaceChildren(new Option('Автовыбор методики',''));
  const groups=new Map();
  for(const m of catalog(prefs).filter(m=>!m.disabled)){
@@ -61,7 +78,13 @@ export async function setChat(x,m,house,label){
  const native=nativeId(x.input);
  if(current?.native===native)return;
  refresh();
- if(cache.has(native)){current=cache.get(native);render();return}
+ if(cache.has(native)){
+   current=cache.get(native);
+   if(current.override?.default===prefs.ai){
+     chatModel.value=current.override.id;chatModel.onchange()
+   }else current.override=null;
+   render();return
+ }
  const c={native,chats:[],index:-1,draft:'',ready:false};
  current=c;render();
  try{
@@ -79,14 +102,14 @@ async function save(c){
 }
 $('retrySave').onclick=()=>save(current);
 $('aiModel').onclick=()=>{$('settings').click();document.querySelector('#tree [data-id="9"]').click()};
-$('newChat').onclick=()=>{current.index=-1;current.draft=current.status='';method.value='';render();prompt.focus()};
-picker.onchange=()=>{current.index=Number(picker.value);current.draft='';method.value='';render()};
+$('newChat').onclick=()=>{resetModel();current.index=-1;current.draft=current.status='';method.value='';render();prompt.focus()};
+picker.onchange=()=>{resetModel();current.status='';current.index=Number(picker.value);current.draft='';method.value='';render()};
 prompt.oninput=()=>{current.draft=prompt.value;buttons()};
 prompt.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('sendAI').click()}};
 $('stopAI').onclick=()=>{if(job){job.cancelled=true;invoke('ai_stop')}};
 $('sendAI').onclick=async()=>{
  if(job||!current?.ready||!context)return;
- const ai=prefs.ai;
+ const ai=chatConfig(prefs.ai,chatModel.value);
  if(!ai.model.trim()){$('aiModel').click();return}
  const c=current,question=prompt.value.trim(),{x,m,house}=context;
  const task=job={owner:c,question};
@@ -103,6 +126,7 @@ $('sendAI').onclick=async()=>{
  try{
  const reply=await answer({ai,all:catalog(prefs),mode:x.mode,history,question,chart:chartTables(x,m,house,prefs.rules),manual:method.value,send,status});
  history.push({...reply,question,date,mode,model:ai.model});
+ if(c===current)$('modelNotice').textContent='';
  if(c.index>=0)c.chats.splice(c.index,1);
  c.chats.unshift(history);c.index=0;task.question='';status('Сохранение…');await save(c)
  }catch(e){c.draft=question;status(String(e))}

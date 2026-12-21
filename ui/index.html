@@ -2,7 +2,7 @@
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Astro Lite 0.8.2</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
+<title>Astro Lite 0.8.3</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
 </head><body>
 <header><button id="new">＋ Новая карта</button><button id="library">Мои карты</button><button id="settings">Настройки</button>
 <div id="modes" role="group" aria-label="Вид карты"><button data-mode="natal" class="on">Натал</button><button data-mode="transit">Транзит</button><button data-mode="synastry">Синастрия</button><button data-mode="direction">Дирекция</button><button data-mode="solar">Соляр</button></div>
@@ -54,7 +54,8 @@
 <button id="eventsTab" role="tab" aria-selected="false" aria-controls="eventList" tabindex="-1">События</button>
 </div>
 <section id="chatPanel" role="tabpanel" aria-labelledby="chatTab">
-<div class="chatHead"><button id="aiModel" title="Настройки ИИ"></button><button id="newChat" title="Новый диалог">＋ Диалог</button></div>
+<div class="chatHead"><select id="chatModel" aria-label="Модель для разбора"></select><button id="aiModel" title="Настройки ИИ" aria-label="Настройки ИИ">⚙</button><button id="newChat" title="Новый диалог">＋ Диалог</button></div>
+<small id="modelNotice" role="status"></small>
 <div id="native"></div>
 <select id="dialogs" aria-label="История диалогов"></select>
 <div id="thread" aria-live="polite"></div>

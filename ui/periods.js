@@ -142,6 +142,7 @@ export async function analyze(ctx,prepared,events){
  const responses=/\/responses\/?$/.test(a.url);
  const body=responses?{model:a.model,instructions,input,max_output_tokens:a.tokens,store:false}:
  {model:a.model,messages:[{role:'system',content:instructions},...input],max_tokens:a.tokens};
+ if(rect&&a.url==='https://api.deepseek.com/chat/completions')body.response_format={type:'json_object'};
  if(rect&&responses&&new URL(a.url).hostname==='api.openai.com')body.text={format:{type:'json_schema',name:'rectification',schema,strict:true}};
  ctx.status('Ожидание ответа · '+a.model);
  const result=await ctx.call('ai_request',{url:a.url,auth:a.auth,timeout:a.timeout,body});

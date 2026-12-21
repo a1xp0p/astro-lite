@@ -191,8 +191,10 @@ footer button{white-space:nowrap}
 #right{min-width:0;display:flex;gap:8px;overflow:hidden;border-left:1px solid var(--line);background:#fff}
 .chatHead{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .chatHead button{padding:6px 9px;font-size:14px;white-space:nowrap;margin:0}
-#aiModel{overflow:hidden;text-overflow:ellipsis;flex:1;text-align:left;border:0;color:#216151}
-#aiModel:before{content:'⚙  '}
+#right #chatModel{flex:1 1 0;min-width:0;color:#216151;text-overflow:ellipsis}
+#modelNotice:empty{display:none}
+#aiModel{border:0;color:#216151;font-size:18px;padding:3px 5px}
+#chatPanel .chatHead:first-child{gap:4px}
 #native{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0}
 #thread{min-height:0;flex:1;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin;padding:12px 6px 6px 0;border-block:1px solid var(--line);white-space:pre-wrap;user-select:text}
 #thread small,.chatHead small,.empty{color:var(--muted);font-size:12px}
