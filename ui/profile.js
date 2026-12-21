@@ -103,7 +103,11 @@ function history(list,show){
  if(!list.length)return;
  const picker=el('select'),out=el('div');picker.className='lifeHistory';
  list.forEach((r,i)=>picker.add(new Option(r.created+' · '+r.model+' · '+(r.from?fmt(r.from)+' — '+fmt(r.to):fmt(r.date))+(r.signature!==signature()?' · архив':''),i)));
- picker.onchange=()=>{out.replaceChildren();show(list[+picker.value],out)};
+ picker.onchange=()=>{
+   const entry=list[+picker.value];out.replaceChildren();
+   if(entry.tools?.length)out.append(el('small','Инструменты · '+entry.tools.join(' / ')));
+   show(entry,out)
+ };
  body.append(picker,out);picker.onchange()
 }
 function rectification(){
@@ -189,7 +193,7 @@ async function run(kind,args){
  if(kind==='forecast'&&(!args.from||!args.to||args.to>'2040-12-30'||args.from>args.to))throw Error('Укажите период по 30.12.2040 включительно.');
  cancelled=false;lock(true);
  Object.assign(profile,args);dirty=true;await store();
- const ctx={ai:prefs.ai,input,house,rules:rulesFor(prefs),status:notify,call:async(name,params)=>{
+ const ctx={ai:prefs.ai,tools:prefs.tools,input,house,rules:rulesFor(prefs),status:notify,call:async(name,params)=>{
  if(cancelled)throw Error('Остановлено');
  const result=await invoke(name,params);
  if(cancelled)throw Error('Остановлено');
@@ -200,12 +204,12 @@ async function run(kind,args){
  if(kind==='rect'){
  const prepared=await rectData(ctx,events,args.radius,args.step);
  const result=await analyze(ctx,prepared,events);
- profile.results.unshift({...info,...result,events:structuredClone(events),...args})
+ profile.results.unshift({...info,tools:ctx.usedTools,...result,events:structuredClone(events),...args})
  }else{
  const source=current();
  const prepared=await forecastData(ctx,events,source,args.from,args.to);
  const answer=await analyze(ctx,prepared,events);
- profile.forecasts.unshift({...info,...args,answer,source:source.created,date:source.date})
+ profile.forecasts.unshift({...info,tools:ctx.usedTools,...args,answer,source:source.created,date:source.date})
  }
  dirty=true;draw(kind);await store();notify('Результат сохранён для этого натива.')
  }catch(e){notify(String(e.message||e))}

@@ -4,8 +4,7 @@ export function nativeId({name,date,lat,lon,originalDate}){
  date=originalDate||date;
  return JSON.stringify([name.trim().toLowerCase().replace(/\s+/g,' '),date.length===16?date+':00':date,Number(lat),Number(lon)])
 }
-const modes={solar:'Соляр',natal:'Натал',direction:'Дирекция',transit:'Транзит',synastry:'Синастрия'};
-// Встроенный инструмент get_chart работает только с уже рассчитанной картой.
+import {kinds as modes,resolveTools} from './tool-catalog.js';
 export function chartTables(x,m,house,rules){
  const lines=[modes[x.mode]+' · система домов '+x.input.system];
  const pos=(d,planet=false)=>signs[Math.floor(d/30)%12]+' '+degrees(d,planet).replace("'",'′');
@@ -45,33 +44,21 @@ export function chartTables(x,m,house,rules){
  row(['Огонь','Земля','Воздух','Вода'][i],...cells.map(c=>c.join(', ')||'—')));
  return lines.join('\n')
 }
-function terms(s){
- return [...new Set((s.toLowerCase().replaceAll('ё','е').match(/[а-яa-z0-9]+/g)||[]).filter(w=>w.length>=3&&!['что','как','для','мне','мой','моя','про','или','при','карта','карты','карте','есть','будет','какие','меня','это','можно','расскажи'].includes(w)).map(w=>w.slice(0,5)))]
-}
-export function rank(all,q,mode){
- const words=terms(q),base=mode==='natal'?'razbor_natalnoy_karty':mode;
- const score=m=>{
- const title=terms(m.title.split(':').at(-1)),hint=terms(m.hint);
- return (m.id===base?3:0)+words.reduce((v,w)=>v+(title.includes(w)?5:hint.includes(w)?1:0),0)
- };
- return all.filter(m=>!m.disabled).map(m=>[m,score(m)]).sort((a,b)=>b[1]-a[1]).map(([m])=>m)
-}
-export async function answer({all,mode,question,history,chart,ai,manual,send,status}){
- const options=rank(all,question,mode);
- if(!options.length)throw Error('Включите хотя бы одну методику в инструментах ИИ.');
- const method=manual?options.find(m=>m.id===manual):options[0];
- if(!method)throw Error('Методика отключена. Выберите другую.');
- status('Методика · '+method.title);
+export async function answer({catalog,mode,question,history,chart,ai,manual,send,status}){
+ const plan=resolveTools(catalog,mode,question,manual,ai.depth?history:[]);
+ const selected=plan.selected;
+ const methods=selected.map(m=>m.title);
+ status(methods.length?'Инструменты ИИ · '+methods.join(' / '):'Ответ по таблицам карты');
  const past=ai.depth?history.slice(-ai.depth).flatMap(t=>[{role:'user',content:t.mode+' · '+t.question},{role:'assistant',content:t.answer}]):[];
  const input=[...past,{role:'user',content:question}];
  const instructions=[ai.role,
- 'Карта уже построена в Astro Lite. Используй только готовые таблицы ниже. Не строй и не пересчитывай карту, не ищи сведения извне, не вызывай инструменты и не запрашивай личные данные. Если какой-либо информации нет, прямо укажи это. Положения и орбисы приводи как в таблицах. Отвечай простым текстом без Markdown.',
- 'Применяй только подходящие к вопросу части методики. Пропускай шаги, требующие дополнительных данных, вычислений или поиска.',
- method.title,method.algorithm,'Текущая карта · get_chart',chart].join('\n\n');
+ 'Карта уже построена в Astro Lite. Используй только готовые таблицы ниже. Не строй и не пересчитывай карту, не ищи сведения извне и не запрашивай личные данные. Если какой-либо информации нет, прямо укажи это. Положения и орбисы приводи как в таблицах. Отвечай простым текстом без Markdown.',
+ selected.length?'Учитывай назначение раздела и применяй подходящие к вопросу шаги выбранных инструментов. Пропускай шаги, требующие дополнительных данных, вычислений или поиска.':'',
+ plan.instructions,'Таблицы текущей карты',chart].filter(Boolean).join('\n\n');
  const body=/\/responses\/?$/.test(ai.url)?
  {model:ai.model,instructions,input,max_output_tokens:ai.tokens,store:false}:
  {model:ai.model,messages:[{role:'system',content:instructions},...input],max_tokens:ai.tokens};
  const r=await send(body);
  if(!r.content?.trim())throw Error('Модель не вернула текст. Проверьте лимит токенов.');
- return {answer:r.content.trim()+(r.truncated?'\n[Достигнут лимит ответа]':''),selection:manual?'Выбрано вручную':'Выбор Lite',methodIds:[method.id],methods:[method.title],tool:'get_chart'}
+ return {answer:r.content.trim()+(r.truncated?'\n[Достигнут лимит ответа]':''),selection:manual?'Выбрано вручную':selected.length?'Автоподбор':'По таблицам карты',chartKind:mode,tool:plan.source.id,methodIds:selected.map(m=>m.id),methods}
 }

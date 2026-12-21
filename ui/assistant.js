@@ -1,5 +1,5 @@
 import {prefs} from './settings.js';
-import {catalog,providers,providerId,chatConfig} from './ai-settings.js';
+import {providers,providerId,chatConfig} from './ai-settings.js';
 import {nativeId,chartTables,answer} from './ai-engine.js';
 const $=id=>document.getElementById(id),{invoke}=window.__TAURI__.core;
 const cache=new Map(),thread=$('thread'),prompt=$('prompt'),picker=$('dialogs'),method=$('method');
@@ -49,7 +49,7 @@ function render(){
  if(!turns.length){
  line('О чём хотите спросить?','welcome');
  line('Например, «Какие аспекты важнее всего в этой карте?»','empty');
- line('Переписка сохраняется на этом компьютере без шифрования. При отправке модель получит вопрос, контекст диалога, методики и расчёт карты без имени и места рождения.','empty')
+ line('Переписка сохраняется на этом компьютере без шифрования. При отправке модель получит вопрос, контекст диалога, выбранные инструменты и расчёт карты без имени и места рождения.','empty')
  }
  for(const t of turns){
  thread.append(text('small',t.date+' · '+t.mode));
@@ -59,21 +59,20 @@ function render(){
  if($('chatPanel').hidden)thread.dataset.scrollPending='1';
  else thread.scrollTop=thread.scrollHeight
 }
+function refreshTools(mode){
+ method.replaceChildren(new Option('Автоподбор инструментов',''));
+ for(const m of prefs.tools[mode]?.items||[]){
+   if(!m.disabled)method.add(new Option(m.title,m.id))
+ }
+}
 function refresh(){
- resetModel();
- method.replaceChildren(new Option('Автовыбор методики',''));
- const groups=new Map();
- for(const m of catalog(prefs).filter(m=>!m.disabled)){
- if(!groups.has(m.folder)){
- const g=document.createElement('optgroup');g.label=m.folder;groups.set(m.folder,g);method.append(g)
- }
- groups.get(m.folder).append(new Option(m.title,m.id))
- }
+ resetModel();refreshTools(context?.x.mode)
 }
 export function clearChat(){
  current=context=null;$('native').textContent='';refresh();render()
 }
 export async function setChat(x,m,house,label){
+ if(method.dataset.mode!==x.mode){refreshTools(x.mode);method.dataset.mode=x.mode}
  context={x,m,house};
  $('native').textContent=label.replaceAll('\n',' · ');$('native').title=label;
  const native=nativeId(x.input);
@@ -125,7 +124,7 @@ $('sendAI').onclick=async()=>{
  };
  c.draft='';render();
  try{
- const reply=await answer({ai,all:catalog(prefs),mode:x.mode,history,question,chart:chartTables(x,m,house,prefs.rules),manual:method.value,send,status});
+ const reply=await answer({ai,catalog:prefs.tools,mode:x.mode,history,question,chart:chartTables(x,m,house,prefs.rules),manual:method.value,send,status});
  history.push({...reply,question,date,mode,model:ai.model});
  if(c===current)$('modelNotice').textContent='';
  if(c.index>=0)c.chats.splice(c.index,1);

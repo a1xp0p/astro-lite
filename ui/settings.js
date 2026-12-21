@@ -7,8 +7,10 @@ function button(label,fn,cls=''){const b=el('button',label,cls);b.type='button';
 export const systems={placidus:'Плацидус',koch:'Кох',equal:'Равнодомная',whole:'Целый знак'};
 const [orbDefaults,planetDefaults]=await invoke('orb_defaults');
 const oldOrbDefaults=[orbDefaults[0],orbDefaults[1],orbDefaults[1],orbDefaults[3]];
-import {config,connection,directoryAI,validateAI} from './ai-settings.js';
-const defaults={ai:config,overrides:{},
+import {emptyCatalog,kinds} from './tool-catalog.js';
+import {directoryAI} from './tool-editor.js';
+import {config,connection,validateAI} from './ai-settings.js';
+const defaults={ai:config,tools:emptyCatalog(),
  version:4,linkDirections:true,cities:{},system:'placidus',origin:'asc',
  synastryAries:true,chartData:{chains:true,speed:true,dignities:true},
  rules:{visible:names.map((_,i)=>i!==11),enabled:names.map((_,i)=>i<10),receptions:true,common:orbDefaults.map(()=>angles.map(()=>0)),orbs:planetDefaults},
@@ -54,7 +56,9 @@ export async function readPrefs(){
    }
    data.synastryAries??=true;
    data.chartData={...defaults.chartData,...data.chartData};
-   data.ai??=structuredClone(config);data.overrides??={};validate(data);prefs=data
+   data.ai??=structuredClone(config);data.tools=emptyCatalog(data.tools);
+   delete data.overrides;
+   validate(data);prefs=data
  }
 }
 function select(object,key,choices){
@@ -231,12 +235,14 @@ const groups=['Карты','Тела','Орбисы','Внешний вид',...
 function toggle(object,key,title){
  const label=el('label','','toggle');label.append(input(object,key,'checkbox',title),title);return label
 }
-function render(i){
- section=i;$('prefError').textContent='';
+function render(i,kind){
+ section=i;$('defaultPrefs').hidden=i===10;$('prefError').textContent='';
  const box=$('page');box.replaceChildren();box.scrollTop=0;
- for(const b of $('tree').querySelectorAll('button'))b.classList.toggle('on',+b.dataset.id===i);
- $('tree').querySelector('button.on')?.scrollIntoView({block:'nearest'});
- box.append(el('small',i===11?'Настройки  /  Карты':i<4||i>=8?'Настройки':'Настройки  /  Справочники'),el('h2',groups[i]));
+ for(const b of $('tree').querySelectorAll('button'))b.classList.toggle('on',b.dataset.id===String(i)&&(i!==10||kind===b.dataset.kind));
+ const selected=$('tree').querySelector('button.on');
+ if(selected?.closest('details'))selected.closest('details').open=true;
+ selected?.scrollIntoView({block:'nearest'});
+ box.append(el('small',i===10?'Настройки  /  Инструменты ИИ':i<4||i===11?'Настройки  /  Карты':i>=8?'Настройки':'Настройки  /  Справочники'),el('h2',i===10?kinds[kind]:groups[i]));
  const r=draft.rules,l=draft.look;
  if(i===0){
    box.append(field('Система домов',select(draft,'system',systems),'Применяется при построении и открытии карт.'),
@@ -277,7 +283,7 @@ function render(i){
    box.append(el('h3','Лицензия шрифта'),license);
  }else if(i===8)atlas(box);
  else if(i===9)connection(box,draft.ai);
- else if(i===10)directoryAI(box,draft);
+ else if(i===10)directoryAI(box,draft.tools,kind);
  else directory(box,i-4)
 }
 function close(){
@@ -292,13 +298,23 @@ export function editingSettings(){
 export function setupSettings(apply){
  $('page').addEventListener('input',()=>{prefsTouched=true});
  callback=apply;
- const tree=$('tree'),dirs=el('details');dirs.open=true;dirs.append(el('summary','Справочники'));
- groups.forEach((g,i)=>{
-   const b=button(g,()=>render(i));b.dataset.id=i;
-   if(i===11){b.className='chartChild';tree.querySelector('[data-id="0"]').after(b)}
-   else (i<4||i>=8?tree:dirs).append(b);
-   if(i===3)tree.append(dirs)
- });
+ const tree=$('tree');
+ function branch(title){
+   const group=el('details');group.open=true;group.append(el('summary',title));tree.append(group);return group
+ }
+ function entry(parent,id,title=groups[id],kind){
+   const b=button(title,()=>render(id,kind));b.dataset.id=id;
+   if(kind)b.dataset.kind=kind;
+   parent.append(b)
+ }
+ const cards=branch('Карты');
+ entry(cards,0,'Основные');
+ for(const id of [11,1,2,3])entry(cards,id);
+ const dirs=branch('Справочники');
+ for(const id of [4,5,6,7])entry(dirs,id);
+ entry(tree,8);entry(tree,9);
+ const tools=branch('Инструменты ИИ');
+ for(const [kind,title] of Object.entries(kinds))entry(tools,10,title,kind);
  const feedbackDialog=$('feedbackDialog');
  feedback(feedbackDialog);
  $('feedbackOpen').onclick=()=>feedbackDialog.showModal();
@@ -322,12 +338,13 @@ export function setupSettings(apply){
    if(section===3)draft.look=def.look;
    if(section===8)draft.cities={};
    if(section===9)draft.ai=def.ai;
-   if(section===10)draft.overrides={};
    if(section>=4&&section<8)draft.descriptions[section-4]=def.descriptions[section-4];
    render(section);$('prefError').textContent='Раздел восстановлен. Для применения нажмите «Записать и закрыть».'
  };
  $('savePrefs').onclick=async()=>{
    try{
+    const missing=Object.keys(kinds).find(key=>!draft.tools[key].description.trim());
+    if(missing){render(10,missing);$('page').querySelector('textarea').focus()}
     validateAI(draft);validate(draft);$('savePrefs').disabled=$('cancelPrefs').disabled=true;
     await invoke('save_preferences',{data:draft});prefs=draft;close();callback()
    }catch(e){$('prefError').textContent=e.message||String(e)}

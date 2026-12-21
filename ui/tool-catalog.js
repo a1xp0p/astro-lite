@@ -1,0 +1,77 @@
+export const kinds={builtin:'Встроенные',natal:'Натал',synastry:'Синастрия',transit:'Транзит',direction:'Дирекция',solar:'Соляр',rectification:'Ректификация',forecast:'Прогноз'};
+// Built-in data providers are fixed by the application, never loaded from settings.
+export const builtins=Object.freeze([
+ {id:'get_chart',title:'Таблицы карты',hint:'При каждом вопросе по открытой карте.',algorithm:'Передаёт рассчитанные положения планет, дома, аспекты, рецепции, стихии и кресты. Для двойной карты учитывает оба круга.'},
+ {id:'rect_data',title:'Варианты времени рождения',hint:'При запуске ректификации по событиям.',algorithm:'Сопоставляет варианты времени рождения и готовит таблицы контактов на даты событий.'},
+ {id:'forecast_data',title:'Данные прогноза',hint:'При составлении прогноза на период.',algorithm:'Подготавливает транзиты и дирекции с учётом результата ректификации и сохранённых событий.'}
+].map(item=>Object.freeze(item)));
+export const descriptions={
+ builtin:'Для получения исходных данных из расчётов Lite. Используй готовые таблицы в соответствии с задачей, не пересчитывай карту.',
+ natal:'Для вопросов о характере, способностях, отношениях и жизненных темах одного человека по карте рождения.',
+ synastry:'Для сопоставления двух натальных карт и разбора совместимости, взаимного влияния и отношений партнёров.',
+ transit:'Для анализа влияния текущих положений планет на натальную карту в выбранный день или период.',
+ direction:'Для анализа символических дирекций, связи событий с возрастом и уточнения времени рождения.',
+ solar:'Для анализа тем личного года от одного возвращения Солнца до следующего с учётом места встречи соляра и натальной карты.',
+ rectification:'Для уточнения времени рождения по датам и периодам ключевых событий. Сравни варианты и укажи неопределённость.',
+ forecast:'Для прогноза на выбранный период с учётом ректификации, прежних событий и связанных с ними планет.'
+};
+export function emptyCatalog(saved={}){
+ return Object.fromEntries(Object.keys(kinds).map(key=>{
+   const group=saved?.[key];
+   return [key,{description:group?.description??descriptions[key],items:key!=='builtin'&&Array.isArray(group?.items)?group.items:[]}]
+ }))
+}
+const normalize=s=>s.toLowerCase().replaceAll('ё','е').trim().replace(/\s+/g,' ');
+export function validateItem(item,others){
+ for(const [key,label] of [['title','Название'],['hint','Когда применять'],['algorithm','Инструкция для ИИ']]){
+   if(!item[key]?.trim())throw Error('Заполните поле «'+label+'».')
+ }
+ if(others.some(m=>m.id!==item.id&&normalize(m.title)===normalize(item.title)))
+   throw Error('В этом разделе уже есть инструмент с таким названием.')
+}
+export function validateCatalog(catalog){
+ for(const [key,label] of Object.entries(kinds)){
+   const group=catalog[key];
+   if(!group.description.trim())throw Error('Инструменты ИИ → '+label+' — заполните описание раздела.');
+   for(const item of group.items)validateItem(item,group.items)
+ }
+}
+
+// Search only the active chart or task. Normalize common Russian endings.
+const stop=new Set('что как для мне мой моя мои моих про или при карта карты карте карту картой есть будет какие какая какой меня это можно расскажи расскажите когда применять если вопрос вопросы анализ разбора разбор человек человека хочу узнать сейчас этом этой здесь него нее'.split(' '));
+function terms(text){
+ const words=normalize(text).match(/[\p{L}\d]+/gu)||[];
+ return [...new Set(words.filter(w=>w.length>=3&&!stop.has(w)).map(w=>
+   w.length>4?w.replace(/(иями|ями|ами|ого|ему|ому|ыми|ими|его|иях|иям|ией|ий|ый|ой|ая|яя|ые|ие|ую|юю|ое|ее|ов|ев|ам|ям|ом|ем|ах|ях|ей|ию|ии|ия|а|я|у|ю|ы|и|е|о|ь)$/,''):w))]
+}
+function score(item,words){
+ const title=terms(item.title),tags=terms(item.keywords||''),hint=terms(item.hint);
+ return words.reduce((n,w)=>n+(tags.includes(w)?6:title.includes(w)?5:hint.includes(w)?3:0),0)
+}
+export function selectTools(catalog,mode,question,manual='',history=[]){
+ if(mode==='builtin')return [];
+ const options=catalog[mode].items.filter(m=>!m.disabled);
+ if(manual){
+   const item=options.find(m=>m.id===manual);
+   if(!item)throw Error('Инструмент недоступен для этой карты. Выберите другой.');
+   return [item]
+ }
+ const words=terms(question);
+ const ranked=options.map(m=>({m,points:score(m,words)})).filter(r=>r.points>0);
+ if(!ranked.length&&/^(подробнее|продолж|уточни|объясни подробнее|расскажи подробнее|почему так|а почему|приведи пример)/i.test(normalize(question))){
+   const last=history.at(-1);
+   if(last?.chartKind===mode)for(const m of options)if(last.methodIds?.includes(m.id))ranked.push({m,points:1})
+ }
+ const matched=ranked.sort((a,b)=>b.points-a.points).slice(0,3).map(r=>r.m);
+ return [...new Set([...options.filter(m=>m.always),...matched])]
+}
+export function instructions(catalog,mode,items){
+ return ['Встроенные. '+catalog.builtin.description,'Раздел «'+kinds[mode]+'». '+catalog[mode].description,
+  ...items.map(m=>[m.title,'Когда применять — '+m.hint,m.algorithm].join('\n'))].join('\n\n')
+}
+
+export function resolveTools(catalog,mode,question,manual='',history=[]){
+ const source=mode==='rectification'?builtins[1]:mode==='forecast'?builtins[2]:builtins[0];
+ const selected=selectTools(catalog,mode,question,manual,history);
+ return {source,selected,instructions:instructions(catalog,mode,selected)}
+}
