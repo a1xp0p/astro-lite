@@ -129,7 +129,7 @@ function editor(index){
  $('solarLocation').hidden=$('solarLocation').disabled=!solar;
  $('target').hidden=$('target').disabled=!target;
  $('switch').hidden=mode==='natal';
- $('highlight').hidden=!['direction','synastry'].includes(mode);
+ $('highlight').hidden=!['direction','synastry','solar'].includes(mode);
  $('solarInfo').hidden=mode!=='solar';
  if(mode==='solar'&&record?.mode!=='solar')$('solarInfo').textContent='Соляр · '+solarYear;
  $('first').textContent=mode==='synastry'?'Карта 1':'Натал';
@@ -233,15 +233,17 @@ function compute(x){
 function display(x,m,keepView){
  const {second}=x;
  record=x;result=m;
- const lines=x.mode==='solar'?['Соляр '+x.year+' · '+stamp(second.date)+' · '+utc(m.offset),base.name+' · '+second.place]:[(m.outer?'① ':'')+short(base)+' · '+utc(m.offset)];
- if(m.outer)lines.push('② '+(timed()?modes[mode]+' · '+stamp(second.date):short(second))+' · '+utc(m.outer.offset));
+ const lines=[(x.mode==='solar'?'① Натал · ':m.outer?'① ':'')+short(x.input)+' · '+utc(m.offset)];
+ if(x.mode==='solar'){
+   const place=second.place||[second.lat,second.lon].join(', ');
+   const label='Соляр '+x.year+' · '+stamp(second.date)+' · '+utc(m.outer.offset)+' · '+place;
+   lines.push('② '+label);
+   $('solarInfo').textContent=label;
+   if(slot&&solarZone)$('solarOffset').placeholder=utc(m.outer.offset)+' · авто'
+ }else if(m.outer)lines.push('② '+(timed()?modes[mode]+' · '+stamp(second.date):short(second))+' · '+utc(m.outer.offset));
  if(m.outer?.arc!=null)lines.push('Дуга '+m.outer.arc.toFixed(5)+'°');
  $('summary').textContent=lines.join('\n');
- if(x.mode==='solar'){
-   $('solarInfo').textContent=lines[0]+' · '+(second.place||[second.lat,second.lon].join(', '));
-   if(slot&&solarZone)$('solarOffset').placeholder=utc(m.offset)+' · авто'
- }
- if(x.mode!=='solar'&&!$('birth').hidden)$('offset').placeholder=zone?utc(slot?m.outer.offset:m.offset)+' · авто':'Вручную';
+ if(!$('birth').hidden)$('offset').placeholder=zone?utc(slot?m.outer.offset:m.offset)+' · авто':'Вручную';
  setChat(x,m,houseOf,$('summary').textContent);
  paintChart();syncEvents();
  tabs.forEach(b=>b.disabled=false);
@@ -488,7 +490,7 @@ function details(i){
  return [aspectIcon[k],pair,orb.toFixed(2)+'°',aspects[k]+' · '+k+'°\n'+pair+'\nОрбис '+orb.toFixed(3)+'° · '+(applying?'сходящийся':'расходящийся')]
  }
  const [d,v]=p[i];
- const position=mode==='synastry'?'① Дом '+roman[houseOf(d,result.houses)-1]+' · ② Дом '+roman[houseOf(d,result.outer.houses)-1]
+ const position=mode==='synastry'||mode==='solar'?'① Дом '+roman[houseOf(d,result.houses)-1]+' · ② Дом '+roman[houseOf(d,result.outer.houses)-1]
     :(tab===4?'Дом натала ':'Дом ')+roman[houseOf(d,h)-1];
  return ['QRSTUVWXYZgqi'[i],names[i],format(d)+(v<0?' ℞':''),names[i]+' · '+format(d,true)+'\n'+position+'\n'+(v<0?'Ретроградное':'Прямое')+' движение · '+v.toFixed(4)+'°/сут.']
 }

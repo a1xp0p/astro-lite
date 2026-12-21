@@ -434,7 +434,10 @@ fn solar_return(
         offset = next;
     }
     target.offset = Some((datetime(&target.date)?.1 - utc) as i32);
-    Ok((natal(a, &target, rules)?, target))
+    // Solar houses use the meeting place. Compare the return to the fixed natal
+    // positions with the same aspect settings as a transit.
+    let outer = outer_ring(natal(a, &target, rules)?);
+    Ok((combine(birth, outer, Mode::Transit, rules), target))
 }
 fn natal(a: &Atlas, x: &Input, rules: &Rules) -> Result<Map> {
     if x.lat.abs() >= 90. || x.lon.abs() > 180. {
@@ -529,7 +532,7 @@ pub fn configured_chart(
     {
         return Err("Орбис должен быть от 0 до 15°.");
     }
-    let mut m = natal(a, x, rules)?;
+    let m = natal(a, x, rules)?;
     if mode == Mode::Natal {
         return Ok(m);
     }
@@ -572,14 +575,21 @@ pub fn configured_chart(
         {
             return Err("Для синастрии укажите двух разных людей.");
         }
-        let other = natal(a, &target, rules)?;
-        Outer {
-            planets: other.planets,
-            houses: Some(other.houses),
-            offset: other.offset,
-            arc: None,
-        }
+        outer_ring(natal(a, &target, rules)?)
     };
+    Ok(combine(m, outer, mode, rules))
+}
+
+fn outer_ring(other: Map) -> Outer {
+    Outer {
+        planets: other.planets,
+        houses: Some(other.houses),
+        offset: other.offset,
+        arc: None,
+    }
+}
+
+fn combine(mut m: Map, outer: Outer, mode: Mode, rules: &Rules) -> Map {
     m.receptions.clear();
     m.aspects.clear();
     // В транзитах и дирекциях внутреннее кольцо неподвижно.
@@ -604,7 +614,7 @@ pub fn configured_chart(
     }
     m.aspects.sort_by(|a, b| a.3.total_cmp(&b.3));
     m.outer = Some(outer);
-    Ok(m)
+    m
 }
 
 // Первый индекс — натальная планета (0..12) или куспид (13..24).
@@ -736,8 +746,17 @@ mod tests {
             let birth = calculate(&a, &x).unwrap();
             for y in [2000, 2025, 2026, 2027] {
                 let (m, t) = solar_return(&a, &x, y, None, &Rules::default()).unwrap();
-                assert!(delta(m.planets[0].0 - birth.planets[0].0).abs() < 0.000007);
-                assert_eq!(calculate(&a, &t).unwrap().houses, m.houses);
+                assert_eq!(m.planets, birth.planets);
+                assert_eq!(m.houses, birth.houses);
+                assert_eq!(m.asc, birth.asc);
+                let outer = m.outer.as_ref().unwrap();
+                assert!(delta(outer.planets[0].0 - birth.planets[0].0).abs() < 0.000007);
+                assert_eq!(Some(calculate(&a, &t).unwrap().houses), outer.houses);
+                assert_eq!(
+                    m.aspects,
+                    chart(&a, &x, Mode::Transit, Some(&t)).unwrap().aspects
+                );
+                assert!(m.aspects.iter().any(|a| a.0 == 0 && a.1 == 0 && a.2 == 0));
                 if y == 2000 {
                     assert_eq!(t.date, date)
                 }
@@ -768,6 +787,11 @@ mod tests {
         };
         let (home, b) = solar_return(&a, &x, 2026, None, &rules).unwrap();
         let (away, t) = solar_return(&a, &x, 2026, Some(&place), &rules).unwrap();
+        assert_eq!(away.offset, 10800);
+        assert_eq!(home.houses, away.houses);
+        assert_eq!(home.planets, away.planets);
+        let home = home.outer.unwrap();
+        let away = away.outer.unwrap();
         assert_eq!(away.offset, 36000);
         assert_eq!(
             datetime(&t.date).unwrap().1 - 36000,
@@ -775,13 +799,14 @@ mod tests {
         );
         assert_eq!(home.planets, away.planets);
         assert_ne!(home.houses, away.houses);
-        assert_eq!(calculate(&a, &t).unwrap().houses, away.houses);
+        assert_eq!(Some(calculate(&a, &t).unwrap().houses), away.houses);
         assert_eq!(t.place, place.place);
         assert_eq!(x.place, "Москва");
         place.zone.clear();
         assert!(solar_return(&a, &x, 2026, Some(&place), &rules).is_err());
         place.offset = Some(19800);
         let (manual, _) = solar_return(&a, &x, 2026, Some(&place), &rules).unwrap();
+        let manual = manual.outer.unwrap();
         assert_eq!(manual.offset, 19800);
         assert_eq!(home.planets, manual.planets);
     }
