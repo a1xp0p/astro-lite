@@ -142,7 +142,7 @@ function embed(){
  chartButton?.classList.remove('on');chartButton?.setAttribute('aria-pressed','false');
  $('rectMode').classList.add('on');$('rectMode').setAttribute('aria-pressed','true');
  $('viewport').hidden=true;
- for(const id of ['editor','switch','steps','toolbar'])$(id).inert=true;
+ for(const id of ['editor','switch','steps','toolbar','eventList'])$(id).inert=true;
  $('center').append(dialog);dialog.show()
 }
 function hideLife(){
@@ -150,7 +150,7 @@ function hideLife(){
  if(!embedded())return;
  document.body.append(dialog);
  $('viewport').hidden=false;
- for(const id of ['editor','switch','steps','toolbar','chatPanel'])$(id).inert=false;
+ for(const id of ['editor','switch','steps','toolbar','eventList','chatPanel'])$(id).inert=false;
  $('rectMode').classList.remove('on');$('rectMode').setAttribute('aria-pressed','false');
  chartButton?.classList.add('on');chartButton?.setAttribute('aria-pressed','true')
 }

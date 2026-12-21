@@ -1,12 +1,12 @@
 {
   "productName": "Astro Lite",
-  "version": "0.7.17",
+  "version": "0.8.0",
   "identifier": "ru.astroweb.lite",
   "build": { "frontendDist": "ui" },
   "app": {
     "withGlobalTauri": true, "security":{"freezePrototype":true},
     "windows": [{
-      "title": "Astro Lite 0.7.17",
+      "title": "Astro Lite 0.8.0",
       "width": 1200, "height": 780,
       "minWidth": 740, "minHeight": 550,
       "center": true

@@ -173,7 +173,7 @@ footer button{white-space:nowrap}
 @media(min-width:1021px){main{grid-template-columns:clamp(266px,23vw,324px) minmax(0,1fr) clamp(330.2px,28.6vw,429px)}}
 @media(min-width:881px) and (max-width:1020px){main{grid-template-columns:248px minmax(0,1fr) 296.4px}}
 @media(max-width:880px){main{grid-template-rows:minmax(0,1fr) min(48vh,400px)}}
-#rightTabs{display:grid;grid-template-columns:1fr 1.55fr;gap:3px;padding:3px;background:#f2f2ed;border-radius:10px}
+#rightTabs{display:grid;grid-template-columns:.65fr 1fr 1fr;gap:3px;padding:3px;background:#f2f2ed;border-radius:10px}
 #rightTabs button{border:0;background:transparent;color:var(--muted);padding:6px 3px;font-size:14px}
 #rightTabs button:hover{color:var(--gold)}
 #rightTabs [aria-selected=true]{background:#1a4354;color:white;font-weight:600}
@@ -217,7 +217,7 @@ footer button{white-space:nowrap}
 @media(max-height:650px),(max-width:880px){#right{padding-block:6px;gap:4px}#prompt{min-height:35px;height:40px}#right select,.chatHead button{padding:3px 6px}#thread{padding:4px 0}.welcome{margin:0;font-size:17px}}
 #right #method{min-width:0;flex:1}#tablesDialog{width:min(850px,93vw)}#tableText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:14px}
 
-.lifeButtons{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:8px}
+.lifeButtons{display:grid;grid-template-columns:1fr;gap:4px;margin-top:8px}
 .lifeButtons button{font-size:14px;padding:5px}
 #rows b.houseNumber{flex:0 0 52px;font:600 17px Georgia,serif;white-space:nowrap}
 #life[open]{display:flex;flex-direction:column;gap:12px;width:min(1120px,96vw);height:90vh;max-height:94vh;padding:18px}
@@ -329,11 +329,7 @@ dialog:has(.library){width:min(990px,96%)}
 @media(max-width:850px){header .brand{display:none}}
 
 
-.splitter[aria-controls=eventList]{transform:translateX(50%)}
-#eventMap{min-width:0;min-height:0;background:white;overflow:hidden}
-#eventMap svg [data-key]{cursor:default}
-#eventList{display:flex;flex-direction:column;min-width:0;min-height:0;gap:12px;padding:18px;border-left:1px solid var(--line);overflow:auto}
-#eventList h2{margin:0;font-size:21px}
+#eventList{overflow:auto;min-width:0}
 #eventNative{overflow-wrap:anywhere;font-weight:600}
 #eventList label{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 #eventClock{width:105px;margin:0}
@@ -377,3 +373,18 @@ svg.chainMap{width:100%;height:auto;max-width:420px;margin:0 auto 8px}
 .chainMap .muted{opacity:.23}
 .chainSymbol:is(:hover,:focus-visible,[aria-pressed=true]){opacity:1}
 .chainSymbol:is(:hover,:focus-visible,[aria-pressed=true]) circle:first-of-type{stroke:#af7625;fill:#fff0cc;stroke-width:2.5}
+
+
+.panelHead{display:flex;align-items:center;gap:10px;font-weight:600;margin-bottom:8px}
+.panelHead button,#expand{font-size:19px;line-height:1;padding:5px 10px}
+#center{position:relative}
+#expand{position:absolute;left:8px;top:8px;z-index:3}
+#highlight{display:flex;align-items:center;margin-top:8px;gap:7px;cursor:pointer}
+#highlight input{width:auto;margin:0;accent-color:#216151}
+#solarInfo{margin-top:8px;padding:8px;border-radius:8px;background:#e6f0ec;color:#175949;font-size:14px}
+#eventList .chatHead{flex-wrap:wrap}
+#eventList #eventScroll{flex:1;min-height:135px}
+#updateNotice{position:fixed;bottom:15px;right:16px;max-width:380px;padding:18px;border:1px solid var(--line);border-radius:14px;background:white;box-shadow:0 6px 26px #142f402e;z-index:12;overflow-wrap:anywhere}
+#updateNotice p{font-size:14px}
+#updateNotice button{width:auto}
+@media(max-height:820px){.panelHead{font-size:14px;margin-bottom:4px}.panelHead button{padding:3px 8px}}

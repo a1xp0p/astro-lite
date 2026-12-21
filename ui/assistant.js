@@ -10,7 +10,7 @@ function text(tag,s,cls=''){
 function line(s,cls){thread.append(text('div',s,cls))}
 function buttons(){
  const ready=current?.ready&&!job;
- for(const b of document.querySelectorAll('[data-life],#eventMode'))b.disabled=!context||!!job;
+ for(const b of document.querySelectorAll('[data-life]'))b.disabled=!context||!!job;
  $('sendAI').disabled=!ready||!prompt.value.trim()||!!current.unsaved;
  $('stopAI').hidden=!job;$('sendAI').hidden=!!job;
  $('newChat').disabled=picker.disabled=method.disabled=prompt.disabled=$('showTables').disabled=!ready;
@@ -91,7 +91,7 @@ $('sendAI').onclick=async()=>{
  const c=current,question=prompt.value.trim(),{x,m,house}=context;
  const task=job={owner:c,question};
  const history=c.chats[c.index]||[],date=new Date().toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
- const mode=({natal:'Натал',direction:'Дирекция',transit:'Транзит',synastry:'Синастрия'})[x.mode]+(x.mode==='synastry'?'':x.second?' · '+x.second.date.replace('T',' '):'');
+ const mode=({natal:'Натал',solar:'Соляр',direction:'Дирекция',transit:'Транзит',synastry:'Синастрия'})[x.mode]+(x.mode==='synastry'?'':x.second?' · '+x.second.date.replace('T',' '):'');
  const status=s=>{c.status=s;buttons()};
  const send=async body=>{
  if(task.cancelled)throw Error('Запрос остановлен');

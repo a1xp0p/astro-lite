@@ -1,3 +1,5 @@
+import './layout.js';
+import {checkUpdates} from './updates.js';
 import {setupLife} from './profile.js';
 const $=id=>document.getElementById(id),{invoke}=window.__TAURI__.core;
 import {names,signs,aspects,angles} from './descriptions.js';
@@ -24,7 +26,7 @@ sideTabs.forEach((b,i)=>{
  b.onkeydown=e=>{
    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
    e.preventDefault();
-   const target=sideTabs[e.key==='Home'?0:e.key==='End'?1:1-i];
+   const target=sideTabs[e.key==='Home'?0:e.key==='End'?sideTabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+sideTabs.length)%sideTabs.length];
    showPanel(target);target.focus()
  }
 });
@@ -50,7 +52,8 @@ function input(){
  if(previous?.originalDate&&previous.name===data.name&&previous.lat===data.lat&&previous.lon===data.lon&&previous.date.slice(0,16)===data.date.slice(0,16)&&(previous.date.slice(17)||'00')===(data.date.slice(17)||'00'))data.originalDate=previous.originalDate;
  return data
 }
-const modes={natal:'Натал',transit:'Транзит',direction:'Дирекция',synastry:'Синастрия'};
+let solarYear=new Date().getFullYear(),cleanYear=solarYear;
+const modes={natal:'Натал',transit:'Транзит',synastry:'Синастрия',direction:'Дирекция',solar:'Соляр'};
 let mode='natal',slot=0,base,partner,eventTime;
 const timed=()=>mode==='transit'||mode==='direction';
 // Compare editable fields independently of the last successful calculation.
@@ -72,12 +75,13 @@ function fields(x){
 function remember(all=false){
  cleanBase=fields(base);
  if(all||mode==='synastry')cleanPartner=fields(partner);
+ if(all||mode==='solar')cleanYear=solarYear;
  if(all||timed())cleanEvent=fields(eventTime)
 }
 function chartInput(){
  const input={...base,system:prefs.system};
  const second=timed()?{...input,...eventTime}:mode==='synastry'?{...partner,system:prefs.system}:null;
- return {mode,input,second}
+ return mode==='solar'?{mode,input,year:solarYear,second:record?.mode==='solar'&&record.year===solarYear?record.second:null}:{mode,input,second}
 }
 const buttons=[...document.querySelectorAll('#modes [data-mode]')];
 function writeBirth(x){
@@ -103,7 +107,10 @@ function editor(index){
  const target=slot===1&&timed();
  $('birth').hidden=$('birth').disabled=target;
  $('target').hidden=$('target').disabled=!target;
- $('switch').hidden=mode==='natal';
+ $('switch').hidden=mode==='natal'||mode==='solar';
+ $('highlight').hidden=!['direction','synastry'].includes(mode);
+ $('solarInfo').hidden=mode!=='solar';
+ if(mode==='solar')$('solarInfo').textContent='Соляр · '+solarYear;
  $('first').textContent=mode==='synastry'?'Карта 1':'Натал';
  $('second').textContent=mode==='synastry'?'Карта 2':modes[mode];
  $('first').classList.toggle('on',!slot);$('second').classList.toggle('on',!!slot);
@@ -117,7 +124,7 @@ function editor(index){
  }else writeBirth(slot?partner:base)
 }
 function reset(blank=false){
- opened={};mode='natal';eventTime=currentTime();
+ opened={};mode='natal';solarYear=new Date().getFullYear();eventTime=currentTime();
  base={name:'',date:eventTime.date,place:'Москва',lat:55.752222,lon:37.615556,zone:'USSR06',offset:null,system:prefs.system};
  if(blank)base={...base,date:'',place:'',lat:null,lon:null,zone:''};
  partner={...base,date:'',name:''};clearMap();editor(0);remember(true);message('');
@@ -126,13 +133,13 @@ function reset(blank=false){
 function clearMap(){
  clearChat();
  transitRun=drag=null;
- seq++;result=record=null;wheel.replaceChildren();$('rows').replaceChildren();$('summary').textContent='';$('info').textContent='';blockSave(true);
+ seq++;result=record=null;syncEvents();wheel.replaceChildren();$('rows').replaceChildren();$('summary').textContent='';$('info').textContent='';blockSave(true);
  tabs.forEach(b=>b.disabled=true);fit()
 }
 function switchMode(next){
  if(next===mode)return;
  if(!slot&&!$('editor').reportValidity())return;
- capture();mode=next;clearMap();editor(mode==='natal'?0:1);
+ capture();mode=next;if(mode==='solar'){solarYear=cleanYear=new Date().getFullYear();delete opened.solar}clearMap();editor(timed()||mode==='synastry'?1:0);
  if(mode==='synastry'&&partner.date.length<16){message('Введите данные партнёра или выберите сохранённую карту.');return}
  if($('editor').reportValidity())calculate()
 }
@@ -141,7 +148,7 @@ $('first').onclick=()=>{capture();editor(0)};
 $('second').onclick=()=>{if(!slot&&!$('editor').reportValidity())return;capture();editor(1)};
 $('now').onclick=()=>{eventTime=currentTime();editor(1);calculate()};
 $('new').onclick=()=>beforeReplace(()=>{reset(true);$('name').focus()});
-function changed(){clearChat();transitRun=drag=null;record=null;seq++;blockSave(false);message('')}
+function changed(){clearChat();transitRun=drag=null;record=null;syncEvents();seq++;blockSave(false);message('')}
 $('editor').oninput=changed;
 $('editor').onsubmit=e=>{e.preventDefault();calculate()};
 function closeHits(){lookup++;$('hits').hidden=true}
@@ -184,18 +191,20 @@ async function calculate(){
 function compute(x){
  const rules=structuredClone(prefs.rules);
  if(prefs.linkDirections){rules.orbs[3]=rules.orbs[1];rules.common[3]=rules.common[1]}
+ if(x.mode==='solar')return invoke('solar',{input:x.input,year:x.year,rules}).then(([map,target])=>{x.second=target;return map});
  return invoke('calculate',{...x,rules})
 }
 function display(x,m,keepView){
  const {second}=x;
  record=x;result=m;
- const lines=[(m.outer?'① ':'')+short(base)+' · '+utc(m.offset)];
+ const lines=x.mode==='solar'?['Соляр '+x.year+' · '+stamp(second.date)+' · '+utc(m.offset),base.name+' · '+base.place]:[(m.outer?'① ':'')+short(base)+' · '+utc(m.offset)];
  if(m.outer)lines.push('② '+(timed()?modes[mode]+' · '+stamp(second.date):short(second))+' · '+utc(m.outer.offset));
  if(m.outer?.arc!=null)lines.push('Дуга '+m.outer.arc.toFixed(5)+'°');
  $('summary').textContent=lines.join('\n');
- if(!$('birth').hidden)$('offset').placeholder=zone?utc(slot?m.outer.offset:m.offset)+' · авто':'Вручную';
+ if(x.mode==='solar')$('solarInfo').textContent=lines[0]+' · '+base.place;
+ if(x.mode!=='solar'&&!$('birth').hidden)$('offset').placeholder=zone?utc(slot?m.outer.offset:m.offset)+' · авто':'Вручную';
  setChat(x,m,houseOf,$('summary').textContent);
- paint(wheel,svg,m,x.mode==='synastry'&&prefs.synastryAries?{...prefs,origin:'aries'}:prefs);
+ paintChart();syncEvents();
  tabs.forEach(b=>b.disabled=false);
  tabs[0].textContent=m.outer?'Планеты ①':'Планеты';tabs[1].textContent=m.outer?'Дома ①':'Дома';
  tabs[3].hidden=!!m.outer||!prefs.rules.receptions;tabs[4].hidden=!m.outer;tabs[5].hidden=!m.outer?.houses;
@@ -206,9 +215,9 @@ function display(x,m,keepView){
 }
 function timeButtons(){
  const box=$('steps');box.replaceChildren();
- const units=mode==='natal'?['минута','час','день']:timed()?['день','неделя','месяц','год']:[];
+ const units=mode==='solar'?['год']:mode==='natal'?['минута','час','день']:timed()?['день','неделя','месяц','год']:[];
  for(const unit of units)for(const d of [-1,1]){
-   const b=element('button',(d<0?'− ':'+ ')+unit);b.onclick=()=>shift(unit,d);box.append(b)
+   const b=element('button',(d<0?'− ':'+ ')+unit);if(mode==='solar')b.disabled=solarYear+d<1800||solarYear+d>2040;b.onclick=()=>shift(unit,d);box.append(b)
  }
 }
 function shifted(value,unit,d){
@@ -224,6 +233,7 @@ function shifted(value,unit,d){
 }
 function shift(unit,d){
  if(!$('editor').reportValidity())return;
+ if(mode==='solar'){capture();solarYear+=d;editor(0);clearMap();calculate();return}
  if(timed()&&!slot){capture();editor(1)}
  const date=$(timed()?'onDate':'date'),time=$(timed()?'onTime':'time');
  const value=shifted(date.value+'T'+time.value,unit,d);
@@ -234,7 +244,7 @@ function beforeReplace(proceed){
  capture();
  const firstEdited=fields(base)!==cleanBase;
  const secondEdited=mode==='synastry'&&fields(partner)!==cleanPartner;
- const eventEdited=timed()&&fields(eventTime)!==cleanEvent;
+ const eventEdited=mode==='solar'?solarYear!==cleanYear:timed()&&fields(eventTime)!==cleanEvent;
  if(!firstEdited&&!secondEdited&&!eventEdited){proceed();return}
  const x=chartInput();
  // Allow saving the first natal while the other participant is still blank.
@@ -293,9 +303,10 @@ $('saveAs').onclick=()=>saveCurrent(true);
 function openRecord(file){
  opened={[file.mode||'natal']:sourceOf(file)};
  mode=file.mode||'natal';base=file.input;
+ if(mode==='solar')solarYear=file.year;
  partner=mode==='synastry'?file.second:{...base,date:'',name:''};
  eventTime=timed()?{date:file.second.date,offset:file.second.offset}:currentTime();
- clearMap();editor(mode==='natal'?0:1);remember(true);calculate()
+ clearMap();editor(timed()||mode==='synastry'?1:0);remember(true);calculate()
 }
 import {setupEventView} from './event-view.js';
 import {library} from './library.js';
@@ -316,7 +327,7 @@ function replaceNative(person,file){
  calculate()
 }
 function browse(){
- const destination=mode==='synastry'?'Карта '+(slot+1):timed()?modes[mode]+' · замена натала':'Натал';
+ const destination=mode==='synastry'?'Карта '+(slot+1):timed()||mode==='solar'?modes[mode]+' · замена натала':'Натал';
  library({destination,modes,showDialog,
    onDeleted:name=>{
      for(const key of Object.keys(opened)){
@@ -495,7 +506,25 @@ function select(key){
 }
 tabs.forEach((b,i)=>b.onclick=()=>{if(result){tab=i;rows()}});
 setupLife(()=>record,houseOf,input=>beforeReplace(()=>openRecord({mode:'natal',input})));
-setupEventView({getRecord:()=>record,compute,svg,short,utc});
+const syncEvents=setupEventView({getRecord:()=>record,compute,short,utc,applyEvent(kind,second,m){
+ seq++;transitRun=drag=null;mode=kind;eventTime={date:second.date,offset:second.offset};
+ cleanEvent=fields(eventTime);editor(1);display(chartInput(),m,false)
+}});
+let overlayId=0;
+async function paintChart(){
+ const id=++overlayId;
+ if(!result||!record)return;
+ const look=mode==='synastry'&&prefs.synastryAries?{...prefs,origin:'aries'}:prefs;
+ paint(wheel,svg,result,look);
+ if($('highlight').hidden||!$('transitLight').checked)return;
+ try{
+   const current=await invoke('current_planets');
+   if(id===overlayId&&record)paint(wheel,svg,result,look,current)
+ }catch(e){if(id===overlayId)message(e,true)}
+}
+$('transitLight').onchange=paintChart;
+setInterval(()=>{if(!document.hidden&&!$('highlight').hidden&&$('transitLight').checked)paintChart()},60000);
+checkUpdates();
 setupSettings(()=>{
  clearMap();
  if($('editor').checkValidity())calculate();else changed()

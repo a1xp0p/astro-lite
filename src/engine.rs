@@ -337,6 +337,76 @@ fn aspect(r: &Rules, mode: usize, i: usize, j: usize, gap: f64) -> Option<(i32, 
     }
     best
 }
+
+fn epoch() -> i64 {
+    Date::from_calendar_date(1800, Month::January, 1)
+        .unwrap()
+        .midnight()
+        .assume_utc()
+        .unix_timestamp()
+}
+#[tauri::command]
+pub fn current_planets() -> Result<[(f64, f64); 13]> {
+    planets(time::OffsetDateTime::now_utc().unix_timestamp() - epoch())
+}
+#[tauri::command]
+pub fn solar(
+    atlas: tauri::State<Atlas>,
+    input: Input,
+    year: i32,
+    rules: Rules,
+) -> Result<(Map, Input)> {
+    solar_return(&atlas, &input, year, &rules)
+}
+// Search around the birthday rather than Jan 1 to handle year boundaries.
+fn solar_return(a: &Atlas, x: &Input, year: i32, rules: &Rules) -> Result<(Map, Input)> {
+    if !(1800..=2040).contains(&year) {
+        return Err("Соляр доступен за 1800–2040 годы.");
+    }
+    let birth = configured_chart(a, x, Mode::Natal, None, rules)?;
+    let born = time::OffsetDateTime::from_unix_timestamp(datetime(&x.date)?.1).unwrap();
+    let anniversary = Date::from_calendar_date(year, born.month(), born.day())
+        .or_else(|_| Date::from_calendar_date(year, Month::February, 28))
+        .unwrap();
+    let center = anniversary.midnight().assume_utc().unix_timestamp() - epoch();
+    let mut lo = (center - 6 * 86400).max(0);
+    let mut hi = (center + 6 * 86400).min(88023 * 86400);
+    let error = |s| -> Result<f64> { Ok(delta(planets(s)?[0].0 - birth.planets[0].0)) };
+    if error(lo)? > 0. || error(hi)? < 0. {
+        return Err("Момент соляра вне диапазона эфемерид.");
+    }
+    while hi - lo > 1 {
+        let mid = (hi + lo) / 2;
+        if error(mid)? < 0. { lo = mid } else { hi = mid }
+    }
+    let utc = epoch()
+        + if error(lo)?.abs() < error(hi)?.abs() {
+            lo
+        } else {
+            hi
+        };
+    let mut target = x.clone();
+    let mut offset = birth.offset;
+    for _ in 0..4 {
+        let dt = time::OffsetDateTime::from_unix_timestamp(utc + i64::from(offset)).unwrap();
+        target.date = format!(
+            "{}T{:02}:{:02}:{:02}",
+            dt.date(),
+            dt.hour(),
+            dt.minute(),
+            dt.second()
+        );
+        let next = a
+            .offset(&x.zone, datetime(&target.date)?.0)
+            .unwrap_or(birth.offset);
+        if next == offset {
+            break;
+        }
+        offset = next;
+    }
+    target.offset = Some((datetime(&target.date)?.1 - utc) as i32);
+    Ok((natal(a, &target, rules)?, target))
+}
 fn natal(a: &Atlas, x: &Input, rules: &Rules) -> Result<Map> {
     if x.lat.abs() >= 90. || x.lon.abs() > 180. {
         return Err("Проверьте координаты.");
@@ -350,12 +420,7 @@ fn natal(a: &Atlas, x: &Input, rules: &Rules) -> Result<Map> {
         return Err("Проверьте сдвиг UTC.");
     }
     let utc = local - offset as i64;
-    let start = Date::from_calendar_date(1800, Month::January, 1)
-        .unwrap()
-        .midnight()
-        .assume_utc()
-        .unix_timestamp();
-    let planets = planets(utc - start)?;
+    let planets = planets(utc - epoch())?;
     let (houses, asc) = houses(2440587.5 + utc as f64 / 86400., x.lat, x.lon, &x.system)?;
     let mut aspects = vec![];
     // Натальная карта Astro скрывает аспекты лунных точек и астероидов.
@@ -620,6 +685,37 @@ fn timeline_matches_charts() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn solar_accuracy() {
+        let a = Atlas::load();
+        for date in [
+            "2000-02-29T23:59:15",
+            "2000-03-20T08:00:00",
+            "2000-01-01T00:02:05",
+            "2000-12-31T23:59:59",
+        ] {
+            let x = Input {
+                name: String::new(),
+                date: date.into(),
+                place: String::new(),
+                lat: 55.75,
+                lon: 37.62,
+                zone: "USSR06".into(),
+                offset: Some(10800),
+                system: "placidus".into(),
+            };
+            let birth = calculate(&a, &x).unwrap();
+            for y in [2000, 2025, 2026, 2027] {
+                let (m, t) = solar_return(&a, &x, y, &Rules::default()).unwrap();
+                assert!(delta(m.planets[0].0 - birth.planets[0].0).abs() < 0.000007);
+                assert_eq!(calculate(&a, &t).unwrap().houses, m.houses);
+                if y == 2000 {
+                    assert_eq!(t.date, date)
+                }
+            }
+            assert!(solar_return(&a, &x, 2041, &Rules::default()).is_err());
+        }
+    }
     #[test]
     fn double_charts() {
         let a = Atlas::load();

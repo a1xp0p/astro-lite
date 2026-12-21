@@ -2,13 +2,13 @@
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Astro Lite 0.7.17</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
+<title>Astro Lite 0.8.0</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
 </head><body>
 <header><button id="new">＋ Новая карта</button><button id="library">Мои карты</button><button id="settings">Настройки</button>
-<div id="modes" role="group" aria-label="Вид карты"><button data-mode="natal" class="on">Натал</button><button data-mode="transit">Транзит</button><button data-mode="synastry">Синастрия</button><button data-mode="direction">Дирекция</button><button id="rectMode" data-life="rect" aria-pressed="false" disabled>Ректификация</button><button id="eventMode" aria-pressed="false" disabled>Карта и события</button></div>
+<div id="modes" role="group" aria-label="Вид карты"><button data-mode="natal" class="on">Натал</button><button data-mode="transit">Транзит</button><button data-mode="synastry">Синастрия</button><button data-mode="direction">Дирекция</button><button data-mode="solar">Соляр</button></div>
 <div class="brand"><img src="logo.svg" alt="">Astro <small>LITE</small></div></header>
 <main id="workspace"><aside id="left">
-<div class="cap">Параметры карты</div>
+<div class="panelHead"><button id="collapse" aria-label="Скрыть левую панель">←</button><span>Параметры карты</span></div>
 <div id="switch" hidden><button id="first">Натал</button><button id="second">Партнёр</button></div>
 <div id="context"></div>
 <form id="editor">
@@ -33,15 +33,17 @@
 <small id="chartLabel" hidden></small>
 <div id="message" role="status"></div>
 </form>
+<div id="solarInfo" hidden></div><label id="highlight" hidden><input type="checkbox" id="transitLight"> Подсветить транзиты</label>
 <div id="steps"></div>
-<div class="lifeButtons"><button data-life="events" disabled>События</button><button data-life="forecast" disabled>Прогноз</button></div>
+<div class="lifeButtons"><button id="rectMode" data-life="rect" aria-pressed="false" disabled>Ректификация</button></div>
 <div id="toolbar"><button id="minus" title="Уменьшить">−</button><button id="fit" title="По размеру окна">100%</button><button id="plus" title="Увеличить">+</button></div>
 </aside>
-<section id="center"><div id="viewport"><svg id="wheel" viewBox="0 0 850 850" aria-label="Зодиакальный круг"></svg></div></section>
+<section id="center"><button id="expand" hidden aria-label="Показать левую панель">→</button><div id="viewport"><svg id="wheel" viewBox="0 0 850 850" aria-label="Зодиакальный круг"></svg></div></section>
 <aside id="right">
 <div id="rightTabs" role="tablist" aria-label="Правая панель">
 <button id="chatTab" role="tab" aria-selected="true" aria-controls="chatPanel">ИИ</button>
-<button id="dataTab" role="tab" aria-selected="false" aria-controls="dataPanel" tabindex="-1">Данные карты</button>
+<button id="dataTab" role="tab" aria-selected="false" aria-controls="dataPanel" tabindex="-1">Данные</button>
+<button id="eventsTab" role="tab" aria-selected="false" aria-controls="eventList" tabindex="-1">События</button>
 </div>
 <section id="chatPanel" role="tabpanel" aria-labelledby="chatTab">
 <div class="chatHead"><button id="aiModel" title="Настройки ИИ"></button><button id="newChat" title="Новый диалог">＋ Диалог</button></div>
@@ -57,16 +59,14 @@
 <div id="summary"></div><nav aria-label="Таблицы карты"><button class="on">Планеты</button><button>Дома</button><button>Аспекты</button><button>Рецепции</button><button hidden>Планеты ²</button><button hidden>Дома ²</button><button hidden>Цепочки по диспозиции</button></nav>
 <div id="rows"></div><div id="info" aria-live="polite">Выберите объект на карте или строку в списке.</div>
 </section>
-</aside>
-<section id="eventMap" hidden><svg id="eventWheel" viewBox="0 0 850 850" aria-label="Карта натива"></svg></section>
-<section id="eventList" hidden>
- <div class="chatHead"><h2>Ключевые события</h2><button id="eventClose">Закрыть</button></div>
+<section id="eventList" role="tabpanel" aria-labelledby="eventsTab" hidden>
  <div id="eventNative"></div>
  <div id="eventKinds" role="group" aria-label="Метод расчёта"><button data-kind="transit" aria-pressed="true">Транзиты</button><button data-kind="direction" aria-pressed="false">Дирекции</button></div>
- <div class="chatHead"><label>Время расчёта<input type="time" required id="eventClock" value="12:00"></label><button id="eventEdit">Редактировать</button></div>
+ <div class="chatHead"><label>Время расчёта<input type="time" required id="eventClock" value="12:00"></label><button id="eventEdit" data-life="events" disabled>Редактировать</button></div>
  <div id="eventSummary" role="status"></div>
  <div id="eventScroll"><table><thead><tr><th>Дата / период</th><th>Событие и сфера жизни</th></tr></thead><tbody id="eventRows"></tbody></table></div>
 </section>
+</aside>
 </main>
 <section id="preferences" hidden>
  <div id="tree"><h2>Настройки</h2></div>
@@ -103,4 +103,5 @@
  <h2 id="lifeQuestion">Сохранить изменения перед закрытием?</h2>
  <div class="saveActions"><button id="lifeWrite" class="primary">Сохранить</button><button id="lifeLeave">Не сохранять</button><button id="lifeBack" autofocus>Отмена</button></div>
 </dialog>
+<section id="updateNotice" role="status" hidden><strong id="updateTitle"></strong><p id="updateInfo"></p><button id="downloadUpdate" class="primary"></button> <button id="later">Позже</button></section>
 </body></html>

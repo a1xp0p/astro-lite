@@ -99,7 +99,8 @@ function paintElements(wheel,svg,planets,asc,visible,sectors){
  });
 }
 
-export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc=h[0]},prefs){
+export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc=h[0]},prefs,current){
+ wheel.setAttribute('viewBox',current?'-90 -90 1030 1030':'0 0 850 850');
  const {look,rules}=prefs,{inner,outer:edge,colors:sectors}=look;
  const middle=(inner+edge)/2,start=prefs.origin==='aries'?0:asc;
  wheel.replaceChildren();
@@ -187,5 +188,16 @@ export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc
  }
  planetLayer(p,false);
  if(outer)planetLayer(outer.planets,true);
+ if(current){
+   const layer=svg(wheel,'g',{'aria-label':'Текущие транзиты','pointer-events':'none'});
+   const radius=edge+108;
+   ring(layer,center,edge+78,'none','#a0beb9',1);
+   for(const {i,d,display} of spread(current,rules.visible)){
+     const ink=planetInk[i];
+     line(layer,pos(d,edge+78),pos(display,radius-15),ink,.8);
+     label(layer,pos(display,radius),glyphs[i],look.double,ink,'Astro');
+     label(layer,pos(display,radius+24),degrees(d,true),look.degree,'#215951')
+   }
+ }
  paintElements(wheel,svg,p,asc,rules.visible,sectors);
 }

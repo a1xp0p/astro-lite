@@ -4,6 +4,7 @@ mod atlas_update;
 mod engine;
 mod groups;
 mod library;
+mod updates;
 use engine::{Atlas, Input, Map};
 use std::{fs, io::Write, path::PathBuf};
 use tauri::{Manager, State};
@@ -240,6 +241,10 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             engine::orb_defaults,
+            engine::solar,
+            engine::current_planets,
+            updates::latest_release,
+            updates::get_update,
             ai::native_profile,
             engine::timeline,
             ai::ai_history,
