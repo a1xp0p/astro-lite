@@ -54,7 +54,7 @@ function route(a,b,points,gaps){
  return path
 }
 
-// At most 13 bodies. Try pairwise swaps, preferring short links without
+// At most 16 bodies. Try pairwise swaps, preferring short links without
 // crossings. Fixed positions keep the chart stable while the panel resizes.
 export function layout({nodes,edges}){
  const cols=4,rows=Math.ceil(nodes.length/cols),height=rows*72;

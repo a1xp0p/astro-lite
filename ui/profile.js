@@ -1,4 +1,4 @@
-import {prefs} from './settings.js';
+import {prefs,extendRules} from './settings.js';
 import {nativeId} from './ai-engine.js';
 import {spheres,rectData,forecastSource,forecastData,analyze,rulesFor} from './periods.js';
 const {invoke}=window.__TAURI__.core;
@@ -57,6 +57,16 @@ function valid(analysis=false){
 function signature(events=profile.events){
  const r=rulesFor(prefs);
  return JSON.stringify([events.map(e=>[e.start,e.end,e.house,e.title,e.note]),input.system,input.zone,input.offset,{visible:r.visible,enabled:r.enabled,receptions:r.receptions,common:r.common,orbs:r.orbs}])
+}
+// A saved calculation with unchanged settings should remain available
+// after upgrading the chart's list of bodies. Leave unknown formats archived.
+export function upgradeSignature(value){
+ try{
+   const data=JSON.parse(value),rules=data[4];
+   if(rules?.visible?.length!==13)return value;
+   extendRules(rules);
+   return JSON.stringify(data)
+ }catch{return value}
 }
 function current(){return profile.results.find(r=>r.signature===signature())}
 function change(){dirty=true;notify('Изменения не записаны')}
@@ -239,6 +249,7 @@ export function setupLife(getRecord,findHouse,open){
  try{
  const rows=await invoke('native_profile',{native,data:null});
  profile=rows[0]??{events:[],results:[],forecasts:[],radius:30,step:5};
+ for(const r of [...profile.results,...profile.forecasts])r.signature=upgradeSignature(r.signature);
  draw(tab);notify('')
  }catch(e){failed=true;notify(e.message||String(e))}
  finally{lock(false);$('lifeControls').disabled=$('lifeSave').disabled=failed}

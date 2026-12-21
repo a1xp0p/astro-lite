@@ -25,7 +25,7 @@ export function rulesFor(prefs){
  return rules
 }
 function hitText({hit:[i,j,k,o],kind,date}){
- return date+' '+kind+' '+names[j]+' '+k+'° → '+(i<13?names[i]:'дом '+(i-12))+' ±'+o.toFixed(2)+'°'
+ return date+' '+kind+' '+names[j]+' '+k+'° → '+(i<names.length?names[i]:'дом '+(i-names.length+1))+' ±'+o.toFixed(2)+'°'
 }
 function records(days,series){
  const result=[];
@@ -66,7 +66,7 @@ function compareCandidate(events,samples,data){
  let score=0;
  const evidence=events.map((e,i)=>{
  const rows=records(samples[i],data);
- const hits=['Д','Т'].flatMap(kind=>unique(rows.filter(r=>r.kind===kind&&r.hit[0]===12+e.house),1));
+ const hits=['Д','Т'].flatMap(kind=>unique(rows.filter(r=>r.kind===kind&&r.hit[0]===names.length+e.house-1),1));
  for(const r of hits)score+=1-r.hit[3]/2;
  return hits.map(hitText)
  });
@@ -84,7 +84,7 @@ export async function rectData(ctx,events,radius,step){
  ctx.status('Сравнение времени рождения · '+(i+1)+' из '+times.length);
  const input={...ctx.input,date:t.date};
  const data=await timeline(ctx,input,days);
- if(t.shift===0)common=samples.map(d=>unique(records(d,data).filter(r=>r.hit[0]<13),6).map(hitText));
+ if(t.shift===0)common=samples.map(d=>unique(records(d,data).filter(r=>r.hit[0]<names.length),6).map(hitText));
  candidates.push({...t,...compareCandidate(events,samples,data)})
  }
  // Подробные основания для лучших вариантов и исходного. Сводные оценки для всей сетки.
@@ -115,7 +115,7 @@ export async function forecastData(ctx,events,rect,from,to){
  const {table}=await natal(ctx,input);
  const group=Math.max(1,Math.ceil(((b-a)/day+1)/12));
  const linked=new Set(rect.links.map(l=>l.planet));
- const points=new Set(rect.links.map(l=>12+l.house));
+ const points=new Set(rect.links.map(l=>names.length+l.house-1));
  const intervals=[];
  for(let start=a;start<=b;start+=group*day){
  const end=Math.min(b,start+(group-1)*day);

@@ -23,12 +23,16 @@ test('Forecast without an in-app rectification or events still includes both kin
    assert.equal(input.date,chart.date);
    calls.push(name);
    if(name==='calculate')return {houses:[0],planets:[[12,1]],aspects:[],asc:12};
-   return dates.map(()=>({direction:[[0,1,0,0.12]],transit:[[13,0,90,0.23]]}))
+   return dates.map(()=>({direction:[[0,1,0,0.12]],transit:[[13,0,90,0.23],[14,15,0,0.15],[16,13,60,0.3],[27,14,120,0.4]]}))
   }};
  const text=await forecastData(ctx,[],forecastSource(chart,previous),'2026-02-01','2026-02-02');
  assert.deepEqual(calls,['calculate','timeline','timeline']);
  assert.match(text,/2026-02-01 Д /);
  assert.match(text,/2026-02-01 Т /);
+ assert.match(text,/Солнце 90° → Лилит/);
+ assert.match(text,/Антивертекс 0° → Вертекс/);
+ assert.match(text,/Лилит 60° → дом 1 /);
+ assert.match(text,/Вертекс 120° → дом 12 /);
  assert.doesNotMatch(text,/old hypothesis/);
  await assert.rejects(forecastData(ctx,[],forecastSource(chart,null),'1991-04-03','1991-04-05'))
 })

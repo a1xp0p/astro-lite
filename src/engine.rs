@@ -2,6 +2,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use time::{Date, Month};
 
+const BODIES: usize = 16;
+const LILITH: usize = 13;
+const VERTEX: usize = 14;
+const ANTIVERTEX: usize = 15;
+type Positions = [(f64, f64); BODIES];
+
 #[derive(Deserialize, Serialize, Clone)]
 pub struct Input {
     pub name: String,
@@ -18,7 +24,7 @@ pub struct Map {
     pub offset: i32,
     pub houses: [f64; 12],
     pub asc: f64,
-    pub planets: [(f64, f64); 13],
+    pub planets: Positions,
     pub aspects: Vec<(usize, usize, i32, f64, bool)>,
     pub receptions: Vec<(usize, usize)>,
     pub outer: Option<Outer>,
@@ -33,7 +39,7 @@ pub enum Mode {
 }
 #[derive(Serialize)]
 pub struct Outer {
-    planets: [(f64, f64); 13],
+    planets: Positions,
     houses: Option<[f64; 12]>,
     offset: i32,
     arc: Option<f64>,
@@ -154,7 +160,7 @@ fn norm(d: f64) -> f64 {
 fn delta(d: f64) -> f64 {
     norm(d + 180.) - 180.
 }
-fn houses(jd: f64, lat: f64, lon: f64, system: &str) -> Result<([f64; 12], f64)> {
+fn local_frame(jd: f64, lon: f64) -> (f64, f64) {
     let t = (jd - 2451545.) / 36525.;
     let eps = (23.4392911 - 0.0130042 * t).to_radians();
     let midnight = (jd - 0.5).floor() + 0.5;
@@ -162,6 +168,10 @@ fn houses(jd: f64, lat: f64, lon: f64, system: &str) -> Result<([f64; 12], f64)>
     let gmst = (24110.54841 + 8640184.812866 * t0 + 0.093104 * t0 * t0) / 3600.
         + (jd - midnight) * 24. * 1.00273790935;
     let armc = norm(gmst * 15. + lon);
+    (armc, eps)
+}
+fn houses(jd: f64, lat: f64, lon: f64, system: &str) -> Result<([f64; 12], f64)> {
+    let (armc, eps) = local_frame(jd, lon);
     let (s, c) = armc.to_radians().sin_cos();
     let tangent = lat.to_radians().tan();
     let asc = norm(c.atan2(-(tangent * eps.sin() + s * eps.cos())).to_degrees());
@@ -220,14 +230,72 @@ fn houses(jd: f64, lat: f64, lon: f64, system: &str) -> Result<([f64; 12], f64)>
     }
     Ok((h, asc))
 }
-fn planets(seconds: i64) -> Result<[(f64, f64); 13]> {
+// Short nutation series in longitude and obliquity (degrees).
+fn nutation(t: f64) -> (f64, f64) {
+    let n = (125.04452 - 1934.136261 * t).to_radians();
+    let sun = (560.933 + 72001.5396 * t).to_radians();
+    let moon = (436.633 + 962535.7626 * t).to_radians();
+    (
+        (-17.20 * n.sin() - 1.32 * sun.sin() - 0.23 * moon.sin() + 0.21 * (2. * n).sin()) / 3600.,
+        (9.20 * n.cos() + 0.57 * sun.cos() + 0.10 * moon.cos() - 0.09 * (2. * n).cos()) / 3600.,
+    )
+}
+
+// Mean lunar perigee (L' - M') plus 180 degrees, projected from the inclined
+// lunar orbit onto the ecliptic of date relative to its mean ascending node.
+fn mean_apogee(jd: f64) -> f64 {
+    let t = (jd - 2451545.) / 36525.;
+    let perigee =
+        83.3532465 + t * (4069.0137287 + t * (-0.01032 + t * (-1. / 80053. + t / 18999000.)));
+    let node = 125.04452 + t * (-1934.136261 + t * (0.0020708 + t / 450000.));
+    let a = (perigee + 180. - node).to_radians();
+    let projected = (a.sin() * 5.145396_f64.to_radians().cos()).atan2(a.cos());
+    norm(node + projected.to_degrees() + nutation(t).0)
+}
+
+// Intersection of the prime vertical and ecliptic. Select the western
+// intersection by the sign of its component along the local east vector.
+fn vertex(jd: f64, lat: f64, lon: f64) -> f64 {
+    let (armc, eps) = local_frame(jd, lon);
+    let (psi, de) = nutation((jd - 2451545.) / 36525.);
+    let (s, c) = (armc + psi * eps.cos()).to_radians().sin_cos();
+    let (se, ce) = (eps + de.to_radians()).sin_cos();
+    let (sl, cl) = lat.to_radians().sin_cos();
+    let x = cl * se - sl * s * ce;
+    let y = sl * c;
+    let angle = y.atan2(x).to_degrees();
+    norm(if c * ce * y - s * x > 0. {
+        angle + 180.
+    } else {
+        angle
+    })
+}
+
+fn positions(utc: i64, lat: f64, lon: f64) -> Result<Positions> {
+    let mut p = planets(utc - epoch())?;
+    let jd = 2440587.5 + utc as f64 / 86400.;
+    let vx = vertex(jd, lat, lon);
+    // Axis orientation can reverse in the tropics. Measure motion modulo 180 degrees.
+    let dt = 1. / 86400.;
+    let motion = vertex(jd + dt, lat, lon) - vertex(jd - dt, lat, lon);
+    let speed = delta(2. * motion) / (4. * dt);
+    p[LILITH] = (
+        mean_apogee(jd),
+        delta(mean_apogee(jd + 0.5) - mean_apogee(jd - 0.5)),
+    );
+    p[VERTEX] = (vx, speed);
+    p[ANTIVERTEX] = (norm(vx + 180.), speed);
+    Ok(p)
+}
+
+fn planets(seconds: i64) -> Result<Positions> {
     static EPH: &[u8] = include_bytes!("../data/eph.bin");
     if !(0..=88023 * 86400).contains(&seconds) {
         return Err("Эфемериды доступны с 01.01.1800 до 31.12.2040 00:00 UTC.");
     }
     let day = seconds as usize / 86400;
     let f = (seconds % 86400) as f64 / 86400.;
-    let mut p = [(0., 0.); 13];
+    let mut p = [(0., 0.); BODIES];
     for (i, body) in p[..12].iter_mut().enumerate() {
         let get = |d: usize, k: usize| {
             let a = (d * 12 + i) * 8 + k;
@@ -271,10 +339,10 @@ fn datetime(input: &str) -> Result<(u64, i64)> {
 }
 #[derive(Deserialize)]
 pub struct Rules {
-    visible: [bool; 13],
-    enabled: [bool; 13],
+    visible: [bool; BODIES],
+    enabled: [bool; BODIES],
     receptions: bool,
-    orbs: [[[f64; 5]; 13]; 4],
+    orbs: [[[f64; 5]; BODIES]; 4],
     common: [[f64; 5]; 4],
 }
 #[cfg(test)]
@@ -284,7 +352,7 @@ impl Default for Rules {
             visible: std::array::from_fn(|i| i != 11),
             enabled: std::array::from_fn(|i| i < 10),
             receptions: true,
-            orbs: [[[0.; 5]; 13]; 4],
+            orbs: [[[0.; 5]; BODIES]; 4],
             common: [[0.; 5]; 4],
         }
     }
@@ -295,7 +363,7 @@ fn calculate(a: &Atlas, x: &Input) -> Result<Map> {
 }
 const COMMON: [f64; 5] = [8., 6., 7., 8., 8.];
 const DEFAULTS: [[f64; 5]; 4] = [COMMON, [2.; 5], COMMON, [2.; 5]];
-type OrbMatrix = [[f64; 5]; 13];
+type OrbMatrix = [[f64; 5]; BODIES];
 // Order matches names and angles in ui/descriptions.js.
 const NATAL_ORBS: OrbMatrix = [
     [11., 6., 8., 7., 8.], // Солнце
@@ -311,11 +379,23 @@ const NATAL_ORBS: OrbMatrix = [
     [3., 1., 2., 2., 2.],  // Северный узел
     [3., 1., 2., 2., 2.],  // Хирон
     [3., 1., 2., 2., 2.],  // Южный узел
+    [3., 1., 2., 2., 2.],  // Средняя Лилит
+    [3., 1., 2., 2., 2.],  // Вертекс
+    [3., 1., 2., 2., 2.],  // Антивертекс
 ];
 #[tauri::command]
 pub fn orb_defaults() -> ([[f64; 5]; 4], [OrbMatrix; 4]) {
-    let unset = [[0.; 5]; 13];
+    let unset = [[0.; 5]; BODIES];
     (DEFAULTS, [NATAL_ORBS, unset, NATAL_ORBS, unset])
+}
+// An hourly step can skip an entire orb for the rapidly moving vertex.
+// Keep the original step for planets, use an infinitesimal step for the axis.
+fn aspect_step(i: usize, j: usize, speed: f64) -> f64 {
+    if i >= VERTEX || j >= VERTEX {
+        speed.clamp(-1., 1.) * 1e-8
+    } else {
+        speed / 24.
+    }
 }
 // Настройки.ОрбисАспекта и УправлениеЭфемеридами.НайтиАспект
 fn aspect(r: &Rules, mode: usize, i: usize, j: usize, gap: f64) -> Option<(i32, f64)> {
@@ -346,8 +426,8 @@ fn epoch() -> i64 {
         .unix_timestamp()
 }
 #[tauri::command]
-pub fn current_planets() -> Result<[(f64, f64); 13]> {
-    planets(time::OffsetDateTime::now_utc().unix_timestamp() - epoch())
+pub fn current_planets(lat: f64, lon: f64) -> Result<Positions> {
+    positions(time::OffsetDateTime::now_utc().unix_timestamp(), lat, lon)
 }
 #[derive(Deserialize)]
 pub struct SolarPlace {
@@ -452,10 +532,9 @@ fn natal(a: &Atlas, x: &Input, rules: &Rules) -> Result<Map> {
         return Err("Проверьте сдвиг UTC.");
     }
     let utc = local - offset as i64;
-    let planets = planets(utc - epoch())?;
+    let planets = positions(utc, x.lat, x.lon)?;
     let (houses, asc) = houses(2440587.5 + utc as f64 / 86400., x.lat, x.lon, &x.system)?;
     let mut aspects = vec![];
-    // Натальная карта Astro скрывает аспекты лунных точек и астероидов.
     // Для взаимной рецепции учитываются и обитель, и экзальтация.
     let rulers: [&[usize]; 12] = [
         &[4, 0],
@@ -474,8 +553,8 @@ fn natal(a: &Atlas, x: &Input, rules: &Rules) -> Result<Map> {
     let accepts =
         |i: usize, j: usize| rulers[(planets[i].0 / 30.).floor() as usize % 12].contains(&j);
     let mut receptions = vec![];
-    for i in 0..13 {
-        for j in i + 1..13 {
+    for i in 0..BODIES {
+        for j in i + 1..BODIES {
             if rules.receptions
                 && rules.visible[i]
                 && rules.visible[j]
@@ -484,13 +563,18 @@ fn natal(a: &Atlas, x: &Input, rules: &Rules) -> Result<Map> {
             {
                 receptions.push((i, j));
             }
-            if !rules.enabled[i] || !rules.enabled[j] || (i == 10 && j == 12) {
+            if !rules.enabled[i]
+                || !rules.enabled[j]
+                || matches!((i, j), (10, 12) | (VERTEX, ANTIVERTEX))
+            {
                 continue;
             }
             let gap = delta(planets[i].0 - planets[j].0).abs();
             if let Some((angle, orb)) = aspect(rules, 0, i, j, gap) {
-                let later =
-                    delta(planets[i].0 - planets[j].0 + (planets[i].1 - planets[j].1) / 24.).abs();
+                let later = delta(
+                    planets[i].0 - planets[j].0 + aspect_step(i, j, planets[i].1 - planets[j].1),
+                )
+                .abs();
                 aspects.push((i, j, angle, orb, (later - angle as f64).abs() < orb));
             }
         }
@@ -607,7 +691,7 @@ fn combine(mut m: Map, outer: Outer, mode: Mode, rules: &Rules) -> Map {
             let d = stored(lon) - stored(other);
             let speed = if mode == Mode::Synastry { v - w } else { -w };
             if let Some((angle, orb)) = aspect(rules, mode_index, i, j, delta(d).abs()) {
-                let next = (delta(d + speed / 24.).abs() - angle as f64).abs();
+                let next = (delta(d + aspect_step(i, j, speed)).abs() - angle as f64).abs();
                 m.aspects.push((i, j, angle, orb, next < orb));
             }
         }
@@ -617,7 +701,7 @@ fn combine(mut m: Map, outer: Outer, mode: Mode, rules: &Rules) -> Map {
     m
 }
 
-// Первый индекс — натальная планета (0..12) или куспид (13..24).
+// Первый индекс — натальное тело или куспид (начиная с BODIES).
 // Второй индекс — движущееся тело. Время среза задаётся явно в UTC.
 type Contact = (usize, usize, i32, f64);
 fn contacts(map: Map, rules: &Rules) -> Vec<Contact> {
@@ -636,7 +720,7 @@ fn contacts(map: Map, rules: &Rules) -> Vec<Contact> {
                 for angle in [0, 60, 90, 120, 180] {
                     let orb = (gap - angle as f64).abs();
                     if orb <= 2.0 {
-                        hits.push((13 + h, j, angle, orb));
+                        hits.push((BODIES + h, j, angle, orb));
                     }
                 }
             }
@@ -684,6 +768,30 @@ pub async fn timeline(
 }
 
 #[test]
+fn lunar_apogee_and_vertex_reference() {
+    // Swiss Ephemeris 2.10.03, MEAN_APOG and houses(...).ascmc[3], UTC.
+    for (jd, lat, lon, apogee, vx) in [
+        (2378496.5, 51.5, 0., 45.4019647, 17.134388),
+        (2415177.25, 40.71, -74., 171.8954048, 1.5125074),
+        (2438190.113888889, 37.77, -87.11, 215.6180097, 267.3897556),
+        (2449760.2604166665, 55.75, 37.62, 64.4420991, 4.1882818),
+        (2451545., 55.75, 37.62, 263.4643327, 220.0922256),
+        (2455263.4166666665, -33.87, 151.21, 317.5036844, 225.1666187),
+        (2461045.9166666665, 0., -78.47, 241.7497372, 0.),
+        (2466518.5416666665, 13.75, 100.5, 131.4109291, 159.013937),
+    ] {
+        let p = positions(((jd - 2440587.5_f64) * 86400.).round() as i64, lat, lon).unwrap();
+        let err = delta(p[LILITH].0 - apogee).abs() * 3600.;
+        let verr = delta(p[VERTEX].0 - vx).abs() * 3600.;
+        println!("{jd} Lilith {err:.3} Vertex {verr:.3} arcsec");
+        assert!(err < 5. && verr < 5.);
+        assert!(delta(p[ANTIVERTEX].0 - vx - 180.).abs() < 5. / 3600.);
+        assert_eq!(p[VERTEX].1, p[ANTIVERTEX].1);
+        assert!((0.10..0.12).contains(&p[LILITH].1));
+    }
+}
+
+#[test]
 fn timeline_matches_charts() {
     let a = Atlas::load();
     let x = Input {
@@ -710,13 +818,16 @@ fn timeline_matches_charts() {
         (Mode::Direction, &s[0].direction),
     ] {
         let m = chart(&a, &x, mode, Some(&y)).unwrap();
-        assert_eq!(hits.iter().filter(|v| v.0 < 13).count(), m.aspects.len());
+        assert_eq!(
+            hits.iter().filter(|v| v.0 < BODIES).count(),
+            m.aspects.len()
+        );
         assert!(
             hits.iter()
-                .filter(|v| v.0 >= 13)
-                .all(|v| v.0 < 25 && v.3 <= 2.)
+                .filter(|v| v.0 >= BODIES)
+                .all(|v| v.0 < BODIES + 12 && v.3 <= 2.)
         );
-        assert!(hits.iter().any(|v| v.0 >= 13));
+        assert!(hits.iter().any(|v| v.0 >= BODIES));
     }
     assert!(series(&a, &x, &["1989-01-01T12:00".into()], &Rules::default()).is_err());
 }
@@ -797,7 +908,8 @@ mod tests {
             datetime(&t.date).unwrap().1 - 36000,
             datetime(&b.date).unwrap().1 - 10800
         );
-        assert_eq!(home.planets, away.planets);
+        assert_eq!(home.planets[..VERTEX], away.planets[..VERTEX]);
+        assert_ne!(home.planets[VERTEX], away.planets[VERTEX]);
         assert_ne!(home.houses, away.houses);
         assert_eq!(Some(calculate(&a, &t).unwrap().houses), away.houses);
         assert_eq!(t.place, place.place);
@@ -808,7 +920,7 @@ mod tests {
         let (manual, _) = solar_return(&a, &x, 2026, Some(&place), &rules).unwrap();
         let manual = manual.outer.unwrap();
         assert_eq!(manual.offset, 19800);
-        assert_eq!(home.planets, manual.planets);
+        assert_eq!(away.planets, manual.planets);
     }
     #[test]
     fn double_charts() {
@@ -847,6 +959,31 @@ mod tests {
                     .all(|v| v.3 <= 2.000001 && v.0 < 10 && v.1 < 10)
             );
             assert_eq!(outer.houses.is_none(), mode == Mode::Direction);
+            let mut active = Rules::default();
+            active.enabled.fill(true);
+            active.orbs = orb_defaults().1;
+            let expanded = configured_chart(&a, &x, mode, Some(&y), &active).unwrap();
+            let natal = calculate(&a, &x).unwrap();
+            let points = &expanded.outer.as_ref().unwrap().planets;
+            let mut event = y.clone();
+            if mode == Mode::Transit {
+                event.lat = x.lat;
+                event.lon = x.lon;
+            }
+            let target = calculate(&a, &event).unwrap();
+            for point in LILITH..BODIES {
+                if let Some(arc) = outer.arc {
+                    assert!(delta(points[point].0 - natal.planets[point].0 - arc).abs() < 0.000002);
+                } else {
+                    assert_eq!(points[point], target.planets[point]);
+                }
+            }
+            assert!(
+                expanded
+                    .aspects
+                    .iter()
+                    .any(|a| a.0 >= LILITH || a.1 >= LILITH)
+            );
             if mode == Mode::Transit {
                 assert!((outer.houses.unwrap()[0] - 72.165462).abs() < 1e-6)
             }
@@ -904,7 +1041,7 @@ mod tests {
         assert_eq!(m.aspects.len(), 11);
         assert_eq!(m.receptions, vec![(7, 8)]);
         let mut rules = Rules::default();
-        rules.orbs[0] = [[0.; 5]; 13];
+        rules.orbs[0] = [[0.; 5]; BODIES];
         rules.receptions = false;
         let off = configured_chart(&a, &x, Mode::Natal, None, &rules).unwrap();
         assert_eq!(off.aspects, m.aspects);
@@ -997,6 +1134,39 @@ mod tests {
         );
         assert_eq!(a.page("", 60, &edits).1.len(), 60);
     }
+    #[test]
+    fn point_switches_and_opposition() {
+        let a = Atlas::load();
+        let x = Input {
+            name: "A".into(),
+            date: "2000-01-01T12:00".into(),
+            place: String::new(),
+            lat: 55.75,
+            lon: 37.62,
+            zone: String::new(),
+            offset: Some(0),
+            system: "placidus".into(),
+        };
+        let mut r = Rules::default();
+        r.enabled.fill(true);
+        r.visible.fill(false);
+        r.orbs = orb_defaults().1;
+        let m = natal(&a, &x, &r).unwrap();
+        assert!(!m.aspects.iter().any(|a| a.0 == VERTEX && a.1 == ANTIVERTEX));
+        for point in LILITH..BODIES {
+            assert!(m.aspects.iter().any(|a| a.0 == point || a.1 == point));
+            r.enabled[point] = false;
+            assert!(
+                natal(&a, &x, &r)
+                    .unwrap()
+                    .aspects
+                    .iter()
+                    .all(|a| a.0 != point && a.1 != point)
+            );
+            r.enabled[point] = true;
+        }
+    }
+
     #[test]
     fn natal_and_synastry_orbs() {
         let mut r = Rules::default();

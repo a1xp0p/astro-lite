@@ -1,6 +1,7 @@
 // Натальная карта. Геометрия и оформление модулей Настройки и ОтрисовкаКарты.
-const planetInk=['#DAA520','#555','#8B7D3C','#C0506A','#CC3300','#806B40','#555','#008B8B','#2E5090','#7B3F7C','#666','#6B6040','#666'];
-export const glyphs='QRSTUVWXYZgqi';
+const planetInk=['#DAA520','#555','#8B7D3C','#C0506A','#CC3300','#806B40','#555','#008B8B','#2E5090','#7B3F7C','#666','#6B6040','#666','#393544','#126269','#126269'];
+export const glyphs=[...'QRSTUVWXYZgqiz','Vx','AVx'];
+export const axisLabel=i=>glyphs[i].length>1;
 export const defaultSignColors=['#fae5e6','#e2f7da','#fdef2f','#f3fbfb'];
 const angles={0:['ASC','#C03030'],3:['IC','#3A7D44'],6:['DSC','#2E7DB5'],9:['MC','#0050FF']};
 export const roman='I II III IV V VI VII VIII IX X XI XII'.split(' ');
@@ -177,6 +178,10 @@ export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc
    svg(g,'path',{d,fill:'none',stroke:'#7B3F7C','stroke-width':2,opacity:.9});
    label(g,tip,'⇄',13,'#7B3F7C','serif',halo)
  });
+ function bodyLabel(g,xy,i,size,ink){
+   if(axisLabel(i))label(g,xy,glyphs[i],size*(glyphs[i]==='Vx' ? .57 : .44),ink,'Arial,sans-serif',{'font-weight':'bold'});
+   else label(g,xy,glyphs[i],size,ink,'Astro')
+ }
  function planetLayer(bodies,second){
  const radius=outer?(second?middle+22:inner+22):inner+32;
  for(const {i,d,display} of spread(bodies,rules.visible)){
@@ -184,7 +189,7 @@ export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc
    line(g,dot,pos(display,outer?radius-13:inner+14),ink,.4,{'stroke-dasharray':'2,2',opacity:.5});
    if(second)ring(g,dot,2.5,'#fff',ink,1);else ring(g,dot,2,ink);
    ring(g,xy,18,'transparent');
-   label(g,xy,glyphs[i],outer?look.double:look.planet,ink,'Astro');
+   bodyLabel(g,xy,i,outer?look.double:look.planet,ink);
    label(g,pos(display,outer?radius+25:radius+32),degrees(d,true),look.degree-(outer?2:0),'#888');
    if(bodies[i][1]<0)label(g,[xy[0]+12,xy[1]+12],'R',look.degree-(outer?2:0),'#CC0000',undefined,{'font-style':'italic'})
  }
@@ -198,7 +203,7 @@ export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc
    for(const {i,d,display} of spread(current,rules.visible)){
      const ink=planetInk[i];
      line(layer,pos(d,edge+78),pos(display,radius-15),ink,.8);
-     label(layer,pos(display,radius),glyphs[i],look.double,ink,'Astro');
+     bodyLabel(layer,pos(display,radius),i,look.double,ink);
      label(layer,pos(display,radius+24),degrees(d,true),look.degree,'#215951')
    }
  }

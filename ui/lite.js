@@ -7,7 +7,7 @@ import {dignity} from './dignities.js';
 import {showChains} from './chains.js';
 import {prefs,readPrefs,setupSettings,editingSettings} from './settings.js';
 const aspectIcon={0:'☌',60:'⚹',90:'□',120:'△',180:'☍'};
-import {paint,degrees,roman} from './wheel.js';
+import {paint,degrees,roman,glyphs,axisLabel} from './wheel.js';
 import {setChat,clearChat,editingChat} from './assistant.js';
 const sideTabs=[...document.querySelectorAll('#rightTabs [role=tab]')];
 function showPanel(selected){
@@ -508,7 +508,7 @@ function details(i){
  const [d,v]=p[i];
  const position=mode==='synastry'||mode==='solar'?'① Дом '+roman[houseOf(d,result.houses)-1]+' · ② Дом '+roman[houseOf(d,result.outer.houses)-1]
     :(tab===4?'Дом натала ':'Дом ')+roman[houseOf(d,h)-1];
- return ['QRSTUVWXYZgqi'[i],names[i],format(d)+(v<0?' ℞':''),names[i]+' · '+format(d,true)+'\n'+position+'\n'+(v<0?'Ретроградное':'Прямое')+' движение · '+v.toFixed(4)+'°/сут.']
+ return [glyphs[i],names[i],format(d)+(v<0?' ℞':''),names[i]+' · '+format(d,true)+'\n'+position+'\n'+(v<0?'Ретроградное':'Прямое')+' движение · '+v.toFixed(4)+'°/сут.']
 }
 function rows(){
  tabs.forEach((b,i)=>b.classList.toggle('on',i===tab));
@@ -524,7 +524,7 @@ function rows(){
  const [icon,name,line]=details(i),b=element('button','');
  b.append(element('b',icon),element('span',name),element('small',line));
  if(tab===0||tab===4){
-   b.firstChild.className='planet';
+   b.firstChild.className=axisLabel(i)?'planet axisLabel':'planet';
    const [lon,speed]=records[i];
    const status=prefs.chartData.dignities?dignity(i,lon):'';
    if(status||prefs.chartData.speed)b.className='planetData';
@@ -577,7 +577,8 @@ async function paintChart(){
  paint(wheel,svg,result,look);
  if($('highlight').hidden||!$('transitLight').checked)return;
  try{
-   const current=await invoke('current_planets');
+   const {lat,lon}=record.mode==='solar'?record.second:record.input;
+   const current=await invoke('current_planets',{lat,lon});
    if(id===overlayId&&record)paint(wheel,svg,result,look,current)
  }catch(e){if(id===overlayId)message(e,true)}
 }

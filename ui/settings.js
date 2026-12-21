@@ -14,7 +14,7 @@ import {config,connection,validateAI} from './ai-settings.js';
 const defaults={ai:config,tools:emptyCatalog(),
  version:4,linkDirections:true,cities:{},system:'placidus',origin:'asc',
  synastryAries:true,chartData:{chains:true,speed:true,dignities:true},
- rules:{visible:names.map((_,i)=>i!==11),enabled:names.map((_,i)=>i<10),receptions:true,common:orbDefaults.map(()=>angles.map(()=>0)),orbs:planetDefaults},
+ rules:{visible:names.map((_,i)=>i!==11),enabled:names.map((_,i)=>i<10||i>=13),receptions:true,common:orbDefaults.map(()=>angles.map(()=>0)),orbs:planetDefaults},
  look:{inner:200,outer:360,planet:30,double:26,degree:14,sign:100,house:15,line:1,signColors:defaultSignColors,aspectColors:defaultAspectColors,colors:['#f7d4d6','#cbe8bc','#fbf7c6','#ddf6fd']},
  descriptions
 };
@@ -32,15 +32,23 @@ function validate(d){
  }
  for(const row of Object.values(d.cities))checkCity(row);
  if(!Array.isArray(d.rules.common)||d.rules.common.length!==4||!d.rules.common.every(row=>row.length===5&&row.every(v=>Number.isFinite(v)&&v>=0&&v<=15)))throw Error("Проверьте общие орбисы.");
- if(d.rules.orbs.length!==4||!d.rules.orbs.every(m=>m.length===13&&m.every(row=>row.length===5&&row.every(v=>Number.isFinite(v)&&v>=0&&v<=15))))throw Error('Укажите орбисы от 0 до 15 градусов.');
- for(const col of [d.rules.visible,d.rules.enabled])if(col.length!==13||!col.every(v=>typeof v==='boolean'))throw Error('Проверьте параметры тел.');
+ if(d.rules.orbs.length!==4||!d.rules.orbs.every(m=>m.length===names.length&&m.every(row=>row.length===5&&row.every(v=>Number.isFinite(v)&&v>=0&&v<=15))))throw Error('Укажите орбисы от 0 до 15 градусов.');
+ for(const col of [d.rules.visible,d.rules.enabled])if(col.length!==names.length||!col.every(v=>typeof v==='boolean'))throw Error('Проверьте параметры тел.');
  if(!titles.every((group,i)=>group.every((_,j)=>typeof d.descriptions[i][j]==='string')))throw Error('Не удалось прочитать справочники.');
+}
+// Versions up to 0.8.12 stored 13 bodies. Preserve the existing indices.
+function extendBodies(list,initial){
+ if(list.length===13)list.push(...structuredClone(initial.slice(13)))
+}
+export function extendRules(rules){
+ for(const key of ['visible','enabled'])extendBodies(rules[key],defaults.rules[key]);
+ rules.orbs.forEach((rows,k)=>extendBodies(rows,planetDefaults[k]))
 }
 export async function readPrefs(){
  const data=await invoke('preferences');
  if(data){
    if(data.version===1){
-     data.rules.orbs=data.rules.orbs.map(row=>names.map(()=>[...row]));
+     data.rules.orbs=data.rules.orbs.map(row=>data.rules.visible.map(()=>[...row]));
      data.cities={};data.version=2
    }
    if(data.version===2){
@@ -57,6 +65,8 @@ export async function readPrefs(){
      }
      data.version=4
    }
+   extendRules(data.rules);
+   extendBodies(data.descriptions[0],descriptions[0]);
    data.look.signColors??=[...defaultSignColors];
    data.look.aspectColors??=[...defaultAspectColors];
    data.synastryAries??=true;

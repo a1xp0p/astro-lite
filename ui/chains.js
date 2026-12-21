@@ -1,6 +1,6 @@
 import {names,signs} from './descriptions.js';
 import {rulers} from './dignities.js';
-import {glyphs} from './wheel.js';
+import {glyphs,axisLabel} from './wheel.js';
 import {graph,layout,reachable} from './chain-layout.js';
 
 const hint='Стрелка ведёт к управителю. Двойной контур — обитель, зелёный фон — цикл. Нажмите символ, чтобы выделить цепочку.';
@@ -50,7 +50,7 @@ export function showChains(box,model,visible,info){
      svg(g,'title',{},description);
      svg(g,'circle',{r:20});
      if(own)svg(g,'circle',{r:16.5,class:'domicile'});
-     svg(g,'text',{x:0,y:1,'aria-hidden':true},glyphs[i]);
+     svg(g,'text',{x:0,y:1,'aria-hidden':true,class:axisLabel(i)?'axisLabel':''},glyphs[i]);
      function toggle(){
        const active=g.getAttribute('aria-pressed')==='true';
        reset?.();

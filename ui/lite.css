@@ -67,6 +67,7 @@ main{grid-template-rows:minmax(0,1fr)}
 
 nav{display:grid;grid-template-columns:1fr 1fr}
 #rows .planet{font-family:Astro}
+#rows .planet.axisLabel,.chainSymbol text.axisLabel{font:bold 12px Arial,sans-serif}
 #rows .on b{color:inherit}
 @media(max-width:880px){nav button{padding:3px 0}}
 [hidden]{display:none!important}
