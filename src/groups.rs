@@ -27,7 +27,7 @@ impl Groups {
         Ok(data)
     }
 
-    fn validate(&self) -> Result<(), &'static str> {
+    pub(super) fn validate(&self) -> Result<(), &'static str> {
         for path in &self.paths {
             let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
             if name.trim().is_empty()

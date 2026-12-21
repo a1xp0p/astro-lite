@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+ <Product Id="*" Name="Astro Lite" Language="1049" Codepage="1251" Version="$(var.Version)" Manufacturer="Astro Lite" UpgradeCode="D457BAEE-B847-4374-947E-35858450E5A7">
+  <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Platform="x64" SummaryCodepage="1251"/>
+  <MajorUpgrade DowngradeErrorMessage="Уже установлена более новая версия Astro Lite."/>
+  <MediaTemplate EmbedCab="yes" CompressionLevel="high"/>
+  <Icon Id="AstroLite.ico" SourceFile="$(var.Icon)"/>
+  <Property Id="ARPPRODUCTICON" Value="AstroLite.ico"/>
+  <Directory Id="TARGETDIR" Name="SourceDir">
+   <Directory Id="LocalAppDataFolder"><Directory Id="Apps" Name="Programs"><Directory Id="INSTALLFOLDER" Name="Astro Lite">
+    <Component Id="App" Guid="065E79A9-B519-48A9-AFE1-94859FC951EA" Win64="yes">
+     <File Id="Exe" Source="$(var.SourceDir)/AstroLite.exe" Checksum="yes"/>
+     <RegistryValue Root="HKCU" Key="Software\Astro Lite\Installer" Name="Location" Value="[INSTALLFOLDER]" Type="string" KeyPath="yes"/>
+     <Shortcut Id="Launch" Directory="ProgramMenuFolder" Name="Astro Lite" Target="[#Exe]" WorkingDirectory="INSTALLFOLDER" Icon="AstroLite.ico"/>
+     <Shortcut Id="DesktopLaunch" Directory="DesktopFolder" Name="Astro Lite" Target="[#Exe]" WorkingDirectory="INSTALLFOLDER" Icon="AstroLite.ico"/>
+     <RemoveFolder Id="RemoveApp" Directory="INSTALLFOLDER" On="uninstall"/>
+    </Component>
+    <Component Id="Help" Guid="48C90D85-2729-47AA-970F-1133CF43617F" Win64="yes">
+     <File Id="Readme" Source="$(var.SourceDir)/README.md"/>
+     <File Id="License" Source="$(var.SourceDir)/OFL-License.txt"/>
+     <RegistryValue Root="HKCU" Key="Software\Astro Lite\Installer" Name="Docs" Value="[ProductVersion]" Type="string" KeyPath="yes"/>
+    </Component>
+   </Directory></Directory></Directory>
+   <Directory Id="ProgramMenuFolder"/>
+   <Directory Id="DesktopFolder"/>
+  </Directory>
+  <Feature Id="Main" Title="Astro Lite" Level="1"><ComponentRef Id="App"/><ComponentRef Id="Help"/></Feature>
+  <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER"/>
+  <UI><UIRef Id="WixUI_InstallDir"/>
+    <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="10">NOT Installed</Publish>
+    <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="10">1</Publish>
+  </UI>
+ </Product>
+</Wix>

@@ -1,4 +1,5 @@
 import {defaultSignColors,defaultAspectColors} from './wheel.js';
+import {backupPage} from './backup.js';
 import {checkUpdates} from './updates.js';
 import {names,angles,aspects,titles,sections,descriptions} from './descriptions.js';
 const {invoke}=window.__TAURI__.core;
@@ -14,7 +15,7 @@ import {config,connection,validateAI} from './ai-settings.js';
 const defaults={ai:config,tools:emptyCatalog(),
  version:4,linkDirections:true,cities:{},system:'placidus',origin:'asc',
  synastryAries:true,chartData:{chains:true,speed:true,dignities:true},
- rules:{visible:names.map((_,i)=>i!==11),enabled:names.map((_,i)=>i<10||i>=13),receptions:true,common:orbDefaults.map(()=>angles.map(()=>0)),orbs:planetDefaults},
+ rules:{visible:names.map((_,i)=>i!==11),enabled:names.map((_,i)=>i<10),receptions:true,common:orbDefaults.map(()=>angles.map(()=>0)),orbs:planetDefaults},
  look:{inner:200,outer:360,planet:30,double:26,degree:14,sign:100,house:15,line:1,signColors:defaultSignColors,aspectColors:defaultAspectColors,colors:['#f7d4d6','#cbe8bc','#fbf7c6','#ddf6fd']},
  descriptions
 };
@@ -46,7 +47,9 @@ export function extendRules(rules){
 }
 export async function readPrefs(){
  const data=await invoke('preferences');
- if(data){
+ if(data)prefs=normalizePreferences(data)
+}
+function normalizePreferences(data){
    if(data.version===1){
      data.rules.orbs=data.rules.orbs.map(row=>data.rules.visible.map(()=>[...row]));
      data.cities={};data.version=2
@@ -73,8 +76,7 @@ export async function readPrefs(){
    data.chartData={...defaults.chartData,...data.chartData};
    data.ai={...config,...data.ai};data.tools=emptyCatalog(data.tools);
    delete data.overrides;
-   validate(data);prefs=data
- }
+   validate(data);return data
 }
 function select(object,key,choices){
  const e=el('select');for(const [v,label] of Object.entries(choices))e.add(new Option(label,v));
@@ -246,12 +248,13 @@ function feedback(box){
  };
  box.append(form)
 }
-const groups=['Карты','Тела','Орбисы','Внешний вид',...sections,'Атлас','Настройки ИИ','Инструменты ИИ','Данные карты'];
+let profileGuard;
+const groups=['Карты','Тела','Орбисы','Внешний вид',...sections,'Атлас','Настройки ИИ','Инструменты ИИ','Данные карты','Перенос профиля'];
 function toggle(object,key,title){
  const label=el('label','','toggle');label.append(input(object,key,'checkbox',title),title);return label
 }
 function render(i,kind){
- section=i;$('defaultPrefs').hidden=i===10;$('prefError').textContent='';
+ section=i;$('defaultPrefs').hidden=i===10||i===12;$('prefError').textContent='';
  const box=$('page');box.replaceChildren();box.scrollTop=0;
  for(const b of $('tree').querySelectorAll('button'))b.classList.toggle('on',b.dataset.id===String(i)&&(i!==10||kind===b.dataset.kind));
  const selected=$('tree').querySelector('button.on');
@@ -298,7 +301,11 @@ function render(i,kind){
      }catch{notice.textContent='Не удалось загрузить OFL-License.txt. Откройте раздел ещё раз.'}
    };
    box.append(el('h3','Лицензия шрифта'),license);
- }else if(i===8)atlas(box);
+ }else if(i===12)backupPage(box,restore=>{
+   if(editingSettings())throw Error('Сначала запишите изменения настроек или отмените их.');
+   profileGuard(restore)
+ },data=>validateAI(normalizePreferences(data)));
+ else if(i===8)atlas(box);
  else if(i===9)connection(box,draft.ai);
  else if(i===10)directoryAI(box,draft.tools,kind);
  else directory(box,i-4)
@@ -312,7 +319,8 @@ let prefsTouched=false;
 export function editingSettings(){
  return !$('preferences').hidden && (prefsTouched || $('savePrefs').disabled || JSON.stringify(draft)!==JSON.stringify(prefs))
 }
-export function setupSettings(apply){
+export function setupSettings(apply,guard){
+ profileGuard=guard;
  $('page').addEventListener('input',()=>{prefsTouched=true});
  callback=apply;
  const tree=$('tree');
@@ -332,6 +340,7 @@ export function setupSettings(apply){
  entry(tree,8);entry(tree,9);
  const tools=branch('Инструменты ИИ');
  for(const [kind,title] of Object.entries(kinds))entry(tools,10,title,kind);
+ entry(tree,12);
  const feedbackDialog=$('feedbackDialog');
  feedback(feedbackDialog);
  $('feedbackOpen').onclick=()=>feedbackDialog.showModal();

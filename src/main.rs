@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod ai;
 mod atlas_update;
+mod backup;
 mod engine;
 mod groups;
 mod library;
@@ -244,6 +245,7 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(ai::Job::default())
+        .manage(backup::Pending::default())
         .manage(Atlas::load())
         .manage(library::Bank::load())
         .setup(|app| {
@@ -259,6 +261,9 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             font_license,
+            backup::export_profile,
+            backup::inspect_profile,
+            backup::apply_profile,
             engine::orb_defaults,
             engine::solar,
             engine::current_planets,

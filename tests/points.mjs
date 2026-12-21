@@ -15,7 +15,7 @@ test('Upgrading 13 bodies preserves custom rules and previous rectifications',as
  assert.equal(rules.orbs[0][12][1],7);
  for(const key of ['visible','enabled']){
    assert.deepEqual(rules[key].slice(0,13),existing[key]);
-   assert.deepEqual(rules[key].slice(13),[true,true,true]);
+   assert.deepEqual(rules[key].slice(13),Array(3).fill(key==='visible'));
  }
  assert.deepEqual(rules.orbs[2].slice(13),defaults[2].slice(13));
  assert.equal(upgradeSignature(next),next);

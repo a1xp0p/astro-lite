@@ -295,12 +295,15 @@ function shift(unit,d){
  if(!value)return;
  date.value=value.slice(0,10);time.value=value.slice(11);changed();calculate()
 }
-function beforeReplace(proceed){
+function chartEdited(){
  capture();
  const firstEdited=fields(base)!==cleanBase;
  const secondEdited=mode==='synastry'&&fields(partner)!==cleanPartner;
  const eventEdited=mode==='solar'?solarYear!==cleanYear||JSON.stringify(meeting)!==cleanMeeting:timed()&&fields(eventTime)!==cleanEvent;
- if(!firstEdited&&!secondEdited&&!eventEdited){proceed();return}
+ return firstEdited||secondEdited||eventEdited
+}
+function beforeReplace(proceed){
+ if(!chartEdited()){proceed();return}
  const x=chartInput();
  // Allow saving the first natal while the other participant is still blank.
  if(x.mode==='synastry'&&!secondEdited&&partner.date.length<16){
@@ -587,6 +590,10 @@ setInterval(()=>{if(!document.hidden&&!$('highlight').hidden&&$('transitLight').
 setupSettings(()=>{
  clearMap();
  if($('editor').checkValidity())calculate();else changed()
+},restore=>{
+ if(editingChat()||editingLife())throw Error('Сначала завершите работу с диалогом ИИ и событиями.');
+ if(restore&&chartEdited())throw Error('Сначала сохраните изменения карты или отмените их.');
+ if(restore&&[...document.querySelectorAll('.feedbackForm input,.feedbackForm textarea')].some(e=>e.value.trim()))throw Error('В обратной связи остался черновик. Отправьте или очистите его.')
 });
 try{await readPrefs();reset()}catch(e){reset();$('region').textContent=String(e)}
 setupUpdates((run,notify)=>{
