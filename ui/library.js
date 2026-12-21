@@ -98,6 +98,7 @@ export async function library({destination,modes,choose,openRecord,showDialog,on
        for(const [i,x] of people.entries()){
          const b=node('button'),title=node('strong',file.title||x.name||'Без названия');
          b.append(title,node('small',[file.title?x.name:'',stamp(x.date),x.place].filter(Boolean).join(' · ')));
+         if(x.zet?.note)b.append(node('small',x.zet.note));
          if(!bank)b.append(node('span',modes[mode]+(mode==='solar'?' · '+file.year+' · '+file.second.place:'')+(people.length===2?' '+(i+1):'')));
          const early=Number(x.date.slice(0,4))<1800;
          if(early)b.append(node('small','До 1800 г. · только сведения'));

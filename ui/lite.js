@@ -49,6 +49,7 @@ function input(){
  const data={name:$('name').value.trim(),date:$('date').value+'T'+$('time').value,place:$('place').value.trim(),zone,
  lat:$('lat').value===''?null:+$('lat').value,lon:$('lon').value===''?null:+$('lon').value,offset:$('offset').value===''?null:Math.round(3600*Number($('offset').value)),system:prefs.system};
  const previous=slot?partner:base;
+ if(previous?.zet)data.zet=previous.zet;
  if(previous?.originalDate&&previous.name===data.name&&previous.lat===data.lat&&previous.lon===data.lon&&previous.date.slice(0,16)===data.date.slice(0,16)&&(previous.date.slice(17)||'00')===(data.date.slice(17)||'00'))data.originalDate=previous.originalDate;
  return data
 }
@@ -353,6 +354,8 @@ function openRecord(file){
 }
 import {setupEventView} from './event-view.js';
 import {library} from './library.js';
+import {setupZet} from './zet.js';
+setupZet(()=>prefs);
 function replaceNative(person,file){
  // A person selected from a composite chart is not the whole saved file.
  // Keep the active composite as the edit target, never its donor chart.
