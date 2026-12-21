@@ -125,5 +125,9 @@
  <h2 id="lifeQuestion">Сохранить изменения перед закрытием?</h2>
  <div class="saveActions"><button id="lifeWrite" class="primary">Сохранить</button><button id="lifeLeave">Не сохранять</button><button id="lifeBack" autofocus>Отмена</button></div>
 </dialog>
-<section id="updateNotice" role="status" hidden><strong id="updateTitle"></strong><p id="updateInfo"></p><button id="downloadUpdate" class="primary"></button> <button id="later">Позже</button></section>
+<dialog id="updateNotice" aria-labelledby="updateTitle" aria-describedby="updateInfo">
+ <h2 id="updateTitle"></h2>
+ <p id="updateInfo" role="status"></p>
+ <div class="saveActions"><button id="later" autofocus>Нет</button><button id="downloadUpdate" class="primary">Да</button></div>
+</dialog>
 </body></html>

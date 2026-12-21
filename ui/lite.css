@@ -394,8 +394,10 @@ svg.chainMap{width:100%;height:auto;max-width:420px;margin:0 auto 8px}
 #solarInfo{margin-top:8px;padding:8px;border-radius:8px;background:#e6f0ec;color:#175949;font-size:14px}
 #eventList .chatHead{flex-wrap:wrap}
 #eventList #eventScroll{flex:1;min-height:135px}
-#updateNotice{position:fixed;bottom:15px;right:16px;max-width:380px;padding:18px;border:1px solid var(--line);border-radius:14px;background:white;box-shadow:0 6px 26px #142f402e;z-index:12;overflow-wrap:anywhere}
-#updateNotice p{font-size:14px}
+#updateNotice{width:min(440px,92vw);overflow-wrap:anywhere}
+#updateNotice h2{font-size:20px;line-height:1.35}
+#updateNotice p{font-size:14px;line-height:1.5;margin:12px 0 20px}
+#updateNotice .saveActions{justify-content:flex-end}
 #updateNotice button{width:auto}
 @media(max-height:820px){.panelHead{font-size:14px;margin-bottom:4px}.panelHead button{padding:3px 8px}}
 #zet{width:min(920px,95vw);max-height:90vh;padding:20px}
