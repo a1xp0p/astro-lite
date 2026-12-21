@@ -444,3 +444,9 @@ svg.chainMap{width:100%;height:auto;max-width:420px;margin:0 auto 8px}
 .algorithmDialog[open] .saveActions{position:sticky;bottom:-24px;background:var(--paper);padding:10px 0}
 .algorithmError,.removeAlgorithm{color:#94350f}
 .algorithmError:empty{display:none}
+
+.chatProgress{margin:8px 0;padding:7px 10px;background:#eff5f3;color:#216151;border-radius:6px;font-size:12px;white-space:normal}
+.chatProgress summary{cursor:pointer;font-weight:600}
+#thread .chatProgress small{margin:4px 0 0 12px}
+
+#rawChart{width:17px;height:17px;margin:0;accent-color:#216151}

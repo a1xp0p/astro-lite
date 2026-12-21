@@ -2,6 +2,13 @@ export const kinds={builtin:'Встроенные',natal:'Натал',synastry:'
 // Built-in data providers are fixed by the application, never loaded from settings.
 export const builtins=Object.freeze([
  {id:'get_chart',title:'Таблицы карты',hint:'При каждом вопросе по открытой карте.',algorithm:'Передаёт рассчитанные положения планет, дома, аспекты, рецепции, стихии и кресты. Для двойной карты учитывает оба круга.'},
+ {id:'search_methods',title:'Поиск методик',hint:'Вопросы в чате.',algorithm:'Показывает модели названия, назначение и ключевые слова включённых методик из пяти разделов карт.'},
+ {id:'read_method',title:'Чтение методики',hint:'После выбора методики моделью.',algorithm:'Передаёт полную инструкцию выбранной методики.'},
+ {id:'search_dialogs',title:'Поиск по диалогам',hint:'Когда по теме вопроса нужны прежние обсуждения.',algorithm:'Ищет фрагменты только в диалогах открытого натива. Лимит задаётся в настройках ИИ.'},
+ {id:'chart_details',title:'Управители, достоинства, цепочки и конфигурации',hint:'Для подробного разбора карты.',algorithm:'Рассчитывает связи по обителям, достоинства и конфигурации по аспектам одного круга.'},
+ {id:'calculate_chart',title:'Дополнительная карта',hint:'Когда для ответа нужен другой расчёт.',algorithm:'Строит натал, транзит, дирекцию или соляр для открытого натива без изменения карты на экране.'},
+ {id:'period_contacts',title:'Контакты за период',hint:'Когда нужно сравнить несколько дат.',algorithm:'Получает из Lite срезы транзитов или дирекций к натальным телам и куспидам. Время среза — 12:00 UTC.'},
+ {id:'life_data',title:'События и связи с планетами',hint:'Только с разрешения в настройках ИИ.',algorithm:'Читает сохранённые события или связи из актуальной ректификации. Ничего не изменяет.'},
  {id:'rect_data',title:'Варианты времени рождения',hint:'При запуске ректификации по событиям.',algorithm:'Сопоставляет варианты времени рождения и готовит таблицы контактов на даты событий.'},
  {id:'forecast_data',title:'Данные прогноза',hint:'При составлении прогноза на период.',algorithm:'Рассчитывает транзиты и дирекции по времени рождения из отмеченной карты или по результату ректификации. Учитывает сохранённые события, если они есть.'}
 ].map(item=>Object.freeze(item)));
@@ -39,7 +46,7 @@ export function validateCatalog(catalog){
 
 // Search only the active chart or task. Normalize common Russian endings.
 const stop=new Set('что как для мне мой моя мои моих про или при карта карты карте карту картой есть будет какие какая какой меня это можно расскажи расскажите когда применять если вопрос вопросы анализ разбора разбор человек человека хочу узнать сейчас этом этой здесь него нее'.split(' '));
-function terms(text){
+export function terms(text){
  const words=normalize(text).match(/[\p{L}\d]+/gu)||[];
  return [...new Set(words.filter(w=>w.length>=3&&!stop.has(w)).map(w=>
    w.length>4?w.replace(/(иями|ями|ами|ого|ему|ому|ыми|ими|его|иях|иям|ией|ий|ый|ой|ая|яя|ые|ие|ую|юю|ое|ее|ов|ев|ам|ям|ом|ем|ах|ях|ей|ию|ии|ия|а|я|у|ю|ы|и|е|о|ь)$/,''):w))]
@@ -71,7 +78,8 @@ export function instructions(catalog,mode,items){
 }
 
 export function resolveTools(catalog,mode,question,manual='',history=[]){
- const source=mode==='rectification'?builtins[1]:mode==='forecast'?builtins[2]:builtins[0];
+ const id=mode==='rectification'?'rect_data':mode==='forecast'?'forecast_data':'get_chart';
+ const source=builtins.find(b=>b.id===id);
  const selected=selectTools(catalog,mode,question,manual,history);
  return {source,selected,instructions:instructions(catalog,mode,selected)}
 }

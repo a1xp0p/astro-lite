@@ -131,7 +131,7 @@ async fn complete(u: Url, auth: bool, timeout: u64, body: Value) -> Result<Value
         return Err("Провайдер не вернул сообщение Chat Completions".into());
     }
     Ok(
-        json!({"content":m["content"],"tool_calls":m["tool_calls"],"truncated":response["choices"][0]["finish_reason"]=="length"}),
+        json!({"content":m["content"],"tool_calls":m["tool_calls"],"usage":response["usage"],"reasoning_content":m["reasoning_content"],"truncated":response["choices"][0]["finish_reason"]=="length"}),
     )
 }
 
@@ -150,6 +150,7 @@ fn parse_responses(response: &Value) -> Result<Value, String> {
             }
             Some("reasoning") => replay.push(item.clone()),
             Some("message") => {
+                replay.push(item.clone());
                 if let Some(parts) = item["content"].as_array() {
                     for p in parts {
                         if let Some(t) = p["text"].as_str().or_else(|| p["refusal"].as_str()) {
@@ -162,7 +163,7 @@ fn parse_responses(response: &Value) -> Result<Value, String> {
         }
     }
     Ok(
-        json!({"content":texts.join("\n"),"tool_calls":calls,"replay":replay,"truncated":response["status"]=="incomplete"}),
+        json!({"content":texts.join("\n"),"tool_calls":calls,"replay":replay,"usage":response["usage"],"truncated":response["status"]=="incomplete"}),
     )
 }
 

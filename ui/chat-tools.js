@@ -1,0 +1,191 @@
+import {names,signs,aspects} from './descriptions.js';
+import {dignity,rulers} from './dignities.js';
+import {elementGrid} from './wheel.js';
+import {terms,kinds} from './tool-catalog.js';
+
+const modes=['natal','synastry','transit','direction','solar'];
+const round=x=>+x.toFixed(6);
+const position=d=>({sign:signs[Math.floor(d/30)%12],longitude:round(d),degreeInSign:round(d%30)});
+const visible=(r,i)=>r.visible[i]||r.enabled[i];
+export function chartJSON(x,m,house,rules){
+ function ring(r){
+   return {bodies:r.planets.flatMap(([lon,v],i)=>visible(rules,i)?[{
+     name:names[i],...position(lon),speedPerDay:round(v),natalHouse:house(lon,m.houses),
+     outerHouse:m.outer?.houses?house(lon,m.outer.houses):undefined
+   }]:[]),cusps:r.houses?.map(position)}
+ }
+ return {type:x.mode,system:x.input.system,units:'degrees',
+   event:x.second&&x.mode!=='synastry'?{date:x.second.date,utcOffsetSeconds:m.outer.offset,arc:m.outer.arc??undefined}:undefined,
+   natal:ring(m),outer:m.outer?ring(m.outer):undefined,
+   aspects:m.aspects.map(([i,j,k,o,a])=>[names[i],names[j],aspects[k],k,round(o),a?'сходящийся':'расходящийся']),
+   receptions:rules.receptions?m.receptions?.map(([i,j])=>[names[i],names[j]]):undefined,
+   elements:elementGrid(m.planets,m.asc,rules.visible,names)}
+}
+
+// All edges are already calculated with the user's orbs. Never combine rings.
+export function figures(edges){
+ const byPair=new Map();
+ for(const [a,b,k] of edges){byPair.set(a+':'+b,k);byPair.set(b+':'+a,k)}
+ const angle=(a,b)=>byPair.get(a+':'+b),out=[];
+ for(let a=0;a<names.length;a++)for(let b=a+1;b<names.length;b++)for(let c=b+1;c<names.length;c++){
+   const trio=[angle(a,b),angle(b,c),angle(a,c)].sort((x,y)=>x-y).join();
+   const type={'120,120,120':'Большой трин','90,90,180':'Тау-квадрат','60,60,120':'Бисекстиль'}[trio];
+   if(type)out.push([type,names[a],names[b],names[c]]);
+   if(trio!=='90,90,180')continue;
+   for(let d=c+1;d<names.length;d++){
+     if([a,b,c].every(i=>{
+       const sides=[a,b,c,d].filter(j=>i!==j).map(j=>angle(i,j));
+       return sides.sort((x,y)=>x-y).join()==='90,90,180'
+     }))out.push(['Большой крест',names[a],names[b],names[c],names[d]])
+   }
+ }
+ return out
+}
+function details(chart,rules,side){
+ const ring=side==='outer'?chart.outer:chart;
+ if(!ring)throw Error('Нет второго круга');
+ const labels=d=>rulers(d).map(i=>names[i]);
+ return {side,houseRulers:ring.houses?.map(labels),
+   bodies:ring.planets.flatMap(([d],i)=>visible(rules,i)?[{name:names[i],dignity:dignity(i,d),dispositors:labels(d)}]:[]),
+   configurations:chart.outer?undefined:figures(chart.aspects),
+   note:chart.outer?'Аспекты межкартные. Для конфигураций натала запроси отдельный natal.':undefined}
+}
+
+const ignored=new Set(terms('обсуждали говорили раньше ранее диалог диалоги переписка вспомни напомни разговор вопрос ответ карта натальной натал расскажи тема темы данные пожалуйста подробно подробнее уточни объясни думаешь скажи стоит нужно можно какие какой перспективы насчет меня меняется будет есть году этом этом мои прогноз период ждать ожидать посмотреть покажи разбери влияет влияние значит означает положение планеты планета'));
+const aliases=new Map();
+for(const group of ['карьера работа профессия трудоустройство','бизнес предпринимательство предприниматель','деньги доход заработок финансы','брак замужество женитьба свадьба','переезд переселение релокация']){
+ const words=terms(group);
+ for(const w of words)aliases.set(w,words[0])
+}
+const topical=s=>[...new Set(terms(s).filter(w=>!ignored.has(w)&&!/^\d+$/.test(w)).map(w=>aliases.get(w)||w))];
+const follow=/^(а )?(продолжи|подробнее|поясни|уточни|почему так|объясни подробнее|расскажи подробнее|приведи пример)([.!?… ]*)$/i;
+const parts=s=>s.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
+export function memory(chats,active,question,limit){
+ const source=follow.test(question.trim())?[...active].reverse().find(t=>!follow.test(t.question.trim()))?.question||'':question;
+ const anchors=topical(source),sent=new Set();
+ // A model-supplied query can rank matching turns, never unlock an unrelated topic.
+ return query=>{
+   if(!anchors.length||sent.size>=limit)return [];
+   const extra=topical(query),hits=[];
+   const bestPart=text=>{
+     let score=0,excerpt='';
+     for(const part of parts(text)){
+       const words=new Set(topical(part)),matches=anchors.filter(w=>words.has(w)).length;
+       if(!matches)continue;
+       const weight=matches*4+Math.min(3,extra.filter(w=>words.has(w)).length);
+       if(weight>score){score=weight;excerpt=part}
+     }
+     return {score,excerpt}
+   };
+   for(const thread of chats)for(let i=thread.length-1;i>=0;i--){
+     const t=thread[i];
+     if(sent.has(t))continue;
+     const q=bestPart(t.question),a=bestPart(t.answer);
+     if(!q.score&&!a.score)continue;
+     const excerpt=a.excerpt||(q.score&&parts(t.question).length===1?parts(t.answer)[0]:'');
+     hits.push({t,score:q.score*2+a.score,question:q.excerpt.slice(0,400),excerpt:excerpt?.slice(0,800)})
+   }
+   return hits.sort((a,b)=>b.score-a.score).slice(0,Math.min(4,limit-sent.size)).map(({t,question,excerpt})=>{
+     sent.add(t);return {date:t.date,mode:t.mode,question,excerpt}
+   })
+ }
+}
+
+const str=description=>({type:'string',description});
+const one=(...values)=>({type:'string',enum:values});
+const date=str('YYYY-MM-DD');
+const section=one('all',...modes);
+function schema(name,description,properties){
+ return {name,description,parameters:{type:'object',properties,required:Object.keys(properties),additionalProperties:false},strict:true}
+}
+const tools=[
+ schema('search_methods','Поиск методик по теме. Пустой query показывает полный список раздела. Смещение offset с нуля.',{section,query:str('Тема или синонимы'),offset:{type:'integer'}}),
+ schema('read_method','Прочитать полную методику по коду из поиска. Можно выбирать несколько.',{id:str('Код методики')}),
+ schema('search_dialogs','Найти связанные с вопросом фрагменты всех диалогов этого натива. Только при необходимости.',{query:str('Тема вопроса')}),
+ schema('chart_details','Управители домов, достоинства, рёбра цепочек диспозиций и конфигурации открытой карты.',{side:one('natal','outer')}),
+ schema('calculate_chart','Карта натива с деталями. Для natal передай пустую строку, для solar год YYYY, для transit/direction дату и время UTC YYYY-MM-DDTHH:mm.',{kind:one('natal','transit','direction','solar'),date:str('Дата для выбранного типа')}),
+ schema('period_contacts','Дневные срезы на 12:00 UTC за период до 366 дней. До 40 ближайших контактов. Можно уточнять период или фильтр по телу.',{kind:one('transit','direction'),from:date,to:date,body:str('Имя тела на русском или пустая строка')}),
+ schema('life_data','Сохранённые события либо связи последней подходящей ректификации. Только если вопрос относится к ним.',{kind:one('events','links'),offset:{type:'integer'}})
+];
+function checkDate(d){
+ if(typeof d!=='string'||!/^\d{4}-\d\d-\d\d$/.test(d)||d<'1800-01-01'||d>'2040-12-30'||!Number.isFinite(Date.parse(d))||new Date(d).toISOString().slice(0,10)!==d)throw Error('Проверь дату (1800–2040)');
+ return Date.parse(d)
+}
+function validate(tool,args){
+ if(!tool||!args||typeof args!=='object'||Array.isArray(args))throw Error('Недоступный инструмент или неверные аргументы');
+ const props=tool.parameters.properties;
+ if(Object.keys(args).length!==Object.keys(props).length)throw Error('Проверь поля инструмента');
+ for(const [key,p] of Object.entries(props)){
+   const v=args[key];
+   if(p.enum?!p.enum.includes(v):p.type==='integer'?(!Number.isSafeInteger(v)||v<0):(typeof v!=='string'||v.length>300))throw Error('Проверь поле '+key)
+ }
+}
+export function toolkit({catalog,mode,question,manual,ai,chats=[],history=[],data,call,life,check}){
+ const options=modes.flatMap(section=>catalog[section].items.filter(m=>!m.disabled).map(m=>({...m,section})));
+ const pinned=options.filter(m=>m.section===mode&&(manual?m.id===manual:m.always));
+ if(manual&&!pinned.length)throw Error('Методика недоступна для этой карты.');
+ const picked=new Set(pinned);
+ const search=memory(chats,history,question,ai.depth);
+ const available=tools.filter(t=>{
+   if(['search_methods','read_method'].includes(t.name))return !manual&&options.length>pinned.length;
+   if(t.name==='search_dialogs')return ai.depth>0&&chats.some(c=>c.length);
+   if(t.name==='life_data')return ai.allowLife&&!!life;
+   return true
+ });
+ const method=m=>({title:m.title,section:m.section,scope:catalog[m.section].description,when:m.hint,instructions:m.algorithm});
+ const sections=modes.filter(s=>options.some(m=>m.section===s)).map(s=>({section:s,name:kinds[s],when:catalog[s].description}));
+ const {x,m,house,rules}=data;
+ let daysLeft=732;
+ async function run(name,args){
+   validate(available.find(t=>t.name===name),args);
+   check();
+   if(name==='search_methods'){
+     const words=terms(args.query);
+     const ranked=options.filter(o=>args.section==='all'||o.section===args.section).map(o=>{
+       const tags=new Set(terms([o.title,o.hint,o.keywords].join(' ')));
+       return {o,n:words.filter(w=>tags.has(w)).length}
+     }).sort((a,b)=>b.n-a.n||Number(b.o.section===mode)-Number(a.o.section===mode));
+     return {total:ranked.length,items:ranked.slice(args.offset,args.offset+15).map(({o})=>({id:o.id,section:o.section,title:o.title.slice(0,180),when:o.hint.slice(0,500),keywords:o.keywords?.slice(0,250)}))}
+   }
+   if(name==='read_method'){
+     const o=options.find(o=>o.id===args.id);
+     if(!o)throw Error('Неизвестный код методики');
+     picked.add(o);return method(o)
+   }
+   if(name==='search_dialogs')return search(args.query);
+   if(name==='life_data')return life(args.kind,args.offset);
+   if(name==='chart_details')return details(m,rules,args.side);
+   if(name==='calculate_chart'){
+     const {kind,date}=args;
+     let map,target=null;
+     if(kind==='solar'){
+       if(!/^\d{4}$/.test(date)||+date<1800||+date>2040)throw Error('Нужен год соляра');
+       [map,target]=await call('solar',{input:x.input,year:+date,meeting:x.meeting??null,rules})
+     }else{
+       if(kind!=='natal'){
+         if(!/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/.test(date))throw Error('Нужны дата и время UTC');
+         checkDate(date.slice(0,10));target={...x.input,date,offset:0}
+       }
+       map=await call('calculate',{input:x.input,mode:kind,second:target,rules})
+     }
+     return {chart:chartJSON({mode:kind,input:x.input,second:target},map,house,rules),details:details(map,rules,map.outer?'outer':'natal')}
+   }
+   const start=checkDate(args.from),end=checkDate(args.to),count=(end-start)/86400000+1;
+   if(count<1||count>366||count>daysLeft)throw Error('Сократи период. Осталось дней: '+daysLeft);
+   const filter=args.body.trim().toLowerCase();
+   if(filter&&!names.some(n=>n.toLowerCase()===filter))throw Error('Неизвестное тело');
+   daysLeft-=count;
+   const hits=[];
+   for(let i=0;i<count;i+=32){
+     check();
+     const dates=Array.from({length:Math.min(count-i,32)},(_,j)=>new Date(start+(i+j)*86400000).toISOString().slice(0,10)+'T12:00');
+     const series=await call('timeline',{input:x.input,rules,dates});
+     series.forEach((s,j)=>{for(const [a,b,k,orb] of s[args.kind]){
+       const moving=names[b],natal=names[a]??'Дом '+(a-names.length+1);
+       if(!filter||[moving,natal].some(n=>n.toLowerCase()===filter))hits.push({utc:dates[j],moving,natal,angle:k,orb:round(orb)})
+     }})
+   }
+   return {kind:args.kind,total:hits.length,closest:hits.sort((a,b)=>a.orb-b.orb).slice(0,40)}
+ }
+ return {available,picked,sections,pinned:pinned.map(method),run}
+}

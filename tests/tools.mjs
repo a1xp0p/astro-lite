@@ -42,31 +42,63 @@ test('Scope, synonyms, multi-topic questions, explicit and contextual choices',(
  }
  assert.throws(()=>selectTools(d,'natal','Брак','solar2'))
 });
-test('One provider request with only selected instructions, plus chart tables',async()=>{
+function request(){
+ const map={houses:[0,30],planets:[[12,1]],aspects:[],asc:12};
+ return {mode:'synastry',question:'Брак',catalog:directory(),history:[],
+   data:{x:{mode:'synastry',input:{system:'equal',name:'PRIVATE'}},m:{...map,outer:map},house:()=>1,rules:{visible:[true],enabled:[true]}},
+   ai:{url:'https://example.org/responses',model:'test',tokens:2048,timeout:30,depth:2},status(){}}
+}
+function tool(name,args,id){
+ return {id,type:'function',function:{name,arguments:JSON.stringify(args)}}
+}
+test('Both APIs: model searches, reads across sections, repeats and returns final text',async()=>{
  for(const route of ['responses','chat/completions']){
-   const d=directory(),calls=[];
-   const args={mode:'synastry',question:'Брак',catalog:d,history:[],chart:'TABLES',
-    ai:{url:'https://example.org/'+route,model:'test',tokens:512,depth:2},
-    send:async body=>{calls.push(body);return {content:'OK'}},status(){}};
-   const result=await answer(args);
-   assert.equal(calls.length,1);
-   const prompt=calls[0].instructions??calls[0].messages[0].content;
-   assert.ok(prompt.includes(d.synastry.description));
-   assert.match(prompt,/synastry PAIR/);assert.match(prompt,/TABLES/);
-   assert.doesNotMatch(prompt,/WORK|OFF|natal PAIR/);
-   assert.deepEqual(result.methods,['Брак']);
-   d.synastry.items=[];
-   const plain=await answer(args);assert.deepEqual(plain.methods,[]);
-   assert.doesNotMatch(JSON.stringify(calls[1]),/PAIR|WORK|OFF/);
-   assert.match(JSON.stringify(calls[1]),/TABLES/)
+   const args=request(),requests=[];
+   args.ai.url='https://example.org/'+route;
+   const script=[[tool('search_methods',{section:'all',query:'Брак',offset:0},'a')],
+     [tool('read_method',{id:'synastry2'},'b'),tool('read_method',{id:'natal2'},'c')],
+     [tool('chart_details',{side:'outer'},'d')],[]];
+   const result=await answer({...args,send:async body=>{
+     requests.push(body);
+     const calls=script.shift();
+     return {content:calls.length?'':'OK',tool_calls:calls,usage:{total_tokens:125,output_tokens:20},
+       replay:calls.map(c=>({type:'function_call',name:c.function.name,arguments:c.function.arguments,call_id:c.id}))}
+   }});
+   assert.equal(requests.length,4);
+   assert.doesNotMatch(JSON.stringify(requests[0]),/PAIR|WORK|OFF|PRIVATE/);
+   assert.equal(requests[3].max_tokens??requests[3].max_output_tokens,1988);
+   assert.match(JSON.stringify(requests[3]),/synastry PAIR/);
+   assert.match(JSON.stringify(requests[3]),/natal PAIR/);
+   assert.doesNotMatch(JSON.stringify(requests[3]),/WORK|OFF/);
+   assert.equal(result.usage.tokens,500);
+   assert.deepEqual(result.methodIds,['synastry2','natal2']);
+   const outputs=(requests[3].input??requests[3].messages).filter(m=>m.role==='tool'||m.type==='function_call_output');
+   assert.deepEqual(outputs.map(m=>m.call_id??m.tool_call_id),['a','b','c','d'])
  }
-})
-
+});
+test('Manual selection and disabled tools do not expose catalog or history',async()=>{
+ const args=request();args.ai.useTools=false;
+ const r=await answer({...args,manual:'synastry2',history:[{question:'private',answer:'secret'}],send:async b=>{
+   assert.ok(!b.tools);assert.match(b.instructions,/synastry PAIR/);
+   assert.doesNotMatch(JSON.stringify(b),/private|secret|WORK|OFF/);return {content:'OK'}
+ }});
+ assert.deepEqual(r.methods,['Брак']);assert.equal(r.usage.missing,1)
+});
+test('Loop limit, invalid calls and cancellation',async()=>{
+ const args=request();let calls=0;
+ const r=await answer({...args,send:async b=>{
+   calls++;
+   if(b.tool_choice==='none')return {content:'end'};
+   return {tool_calls:[tool('native_profile',{native:'x'},String(calls))],replay:[]}
+ },call:()=>assert.fail()});
+ assert.equal(calls,8);assert.equal(r.answer,'end');
+ await assert.rejects(answer({...args,check(){throw Error('stop')},send:()=>assert.fail()}),/stop/)
+});
 test('Built-in providers are read-only and cannot be replaced by preferences',()=>{
  const d=emptyCatalog({builtin:{description:'Своё описание',items:[{id:'fake'}]}});
  assert.deepEqual(d.builtin.items,[]);
  assert.equal(d.builtin.description,'Своё описание');
- assert.deepEqual(builtins.map(m=>m.id),['get_chart','rect_data','forecast_data']);
+ assert.deepEqual(builtins.filter(m=>['get_chart','rect_data','forecast_data'].includes(m.id)).map(m=>m.id),['get_chart','rect_data','forecast_data']);
  assert.throws(()=>{builtins[0].title='other'});
 });
 test('Rectification and forecast use separate directories and keep structured results',async()=>{

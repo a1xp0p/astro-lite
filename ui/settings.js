@@ -71,7 +71,7 @@ export async function readPrefs(){
    data.look.aspectColors??=[...defaultAspectColors];
    data.synastryAries??=true;
    data.chartData={...defaults.chartData,...data.chartData};
-   data.ai??=structuredClone(config);data.tools=emptyCatalog(data.tools);
+   data.ai={...config,...data.ai};data.tools=emptyCatalog(data.tools);
    delete data.overrides;
    validate(data);prefs=data
  }

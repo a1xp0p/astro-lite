@@ -1,6 +1,10 @@
 import {prefs} from './settings.js';
 import {providers,providerId,chatConfig} from './ai-settings.js';
 import {nativeId,chartTables,answer} from './ai-engine.js';
+import {usageLabel} from './chat-agent.js';
+import {chartJSON} from './chat-tools.js';
+import {rulesFor} from './periods.js';
+import {upgradeSignature} from './profile.js';
 const $=id=>document.getElementById(id),{invoke}=window.__TAURI__.core;
 const cache=new Map(),thread=$('thread'),prompt=$('prompt'),picker=$('dialogs'),method=$('method');
 const chatModel=$('chatModel');
@@ -20,7 +24,7 @@ chatModel.onchange=()=>{
  current.override=chatModel.value?{id:chatModel.value,default:prefs.ai}:null;
  const ai=chatConfig(prefs.ai,chatModel.value);
  chatModel.title=ai.url;
- $('modelNotice').textContent=current.chats[current.index]?.length?'При отправке контекст этого диалога получит '+(providers[providerId(ai)]?.label||ai.model):'';
+ $('modelNotice').textContent=current.chats.length&&ai.depth&&ai.useTools?'Найденные по теме фрагменты получит '+(providers[providerId(ai)]?.label||ai.model):'';
  buttons()
 };
 function text(tag,s,cls=''){
@@ -36,6 +40,14 @@ function buttons(){
  $('retrySave').hidden=!current?.unsaved||!!job;
  $('aiStatus').textContent=current?.status||''
 }
+function report(turn,live=false){
+ if(!prefs.ai.showProcess||!turn.steps?.length)return;
+ const box=text('details','','chatProgress');
+ box.open=live;
+ box.append(text('summary',(live?'В работе':'Ход работы')+' · '+(usageLabel(turn.usage)||'ожидание ответа')));
+ for(const step of turn.steps)box.append(text('small',step));
+ thread.append(box)
+}
 function render(){
  picker.replaceChildren();thread.replaceChildren();prompt.value=current?.draft||'';
  buttons();
@@ -49,18 +61,18 @@ function render(){
  if(!turns.length){
  line('О чём хотите спросить?','welcome');
  line('Например, «Какие аспекты важнее всего в этой карте?»','empty');
- line('Переписка сохраняется на этом компьютере без шифрования. При отправке модель получит вопрос, контекст диалога, выбранные инструменты и расчёт карты без имени и места рождения.','empty')
+ line('Переписка хранится на этом компьютере без шифрования. Модель получает вопрос и расчёт карты.'+(prefs.ai.useTools&&prefs.ai.depth?' По теме вопроса возможен поиск во всех диалогах этого натива.':'')+(prefs.ai.useTools&&prefs.ai.allowLife?' Доступ к событиям разрешён.':''),'empty')
  }
  for(const t of turns){
  thread.append(text('small',t.date+' · '+t.mode));
- line(t.question,'mine');thread.append(text('small',[t.model,t.selection,t.methods.join(' / ')].filter(Boolean).join(' · ')));line(t.answer,'reply')
+ line(t.question,'mine');report(t);thread.append(text('small',prefs.ai.showProcess?[t.model,t.selection,t.methods.join(' / ')].filter(Boolean).join(' · '):t.model));line(t.answer,'reply')
  }
- if(job?.owner===current&&job.question)line(job.question,'mine');
+ if(job?.owner===current&&job.question){line(job.question,'mine');report(job,true)}
  if($('chatPanel').hidden)thread.dataset.scrollPending='1';
  else thread.scrollTop=thread.scrollHeight
 }
 function refreshTools(mode){
- method.replaceChildren(new Option('Автоподбор инструментов',''));
+ method.replaceChildren(new Option('Выбор методик моделью',''));
  for(const m of prefs.tools[mode]?.items||[]){
    if(!m.disabled)method.add(new Option(m.title,m.id))
  }
@@ -111,31 +123,48 @@ $('sendAI').onclick=async()=>{
  if(job||!current?.ready||!context)return;
  const ai=chatConfig(prefs.ai,chatModel.value);
  if(!ai.model.trim()){$('aiModel').click();return}
- const c=current,question=prompt.value.trim(),{x,m,house}=context;
+ const c=current,question=prompt.value.trim(),{m,house}=context,x=structuredClone(context.x);
  const task=job={owner:c,question};
  const history=c.chats[c.index]||[],date=new Date().toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
  const mode=({natal:'Натал',solar:'Соляр',direction:'Дирекция',transit:'Транзит',synastry:'Синастрия'})[x.mode]+(x.mode==='synastry'?'':x.second?' · '+x.second.date.replace('T',' '):'');
- const status=s=>{c.status=s;buttons()};
- const send=async body=>{
- if(task.cancelled)throw Error('Запрос остановлен');
- const r=await invoke('ai_request',{url:ai.url,auth:ai.auth,timeout:ai.timeout,body});
- if(task.cancelled)throw Error('Запрос остановлен');
- return r
+ const status=(s,progress)=>{
+   if(progress){Object.assign(task,progress);c.status=ai.showProcess?'':'Ожидание ответа…'}
+   else c.status=s;
+   if(progress&&ai.showProcess&&current===c)render();else buttons()
+ };
+ const check=()=>{if(task.cancelled)throw Error('Запрос остановлен')};
+ const call=async(name,params)=>{
+   check();const result=await invoke(name,params);check();return result
+ };
+ const send=(body,timeout)=>call('ai_request',{url:ai.url,auth:ai.auth,timeout,body});
+ const rules=rulesFor(prefs);
+ const life=async(kind,offset)=>{
+   if(!ai.allowLife)return [];
+   const [profile]=await call('native_profile',{native:c.native,data:null});
+   if(!profile)return [];
+   if(kind==='events')return profile.events.slice(offset,offset+10).map(({start,end,house,title,note})=>({start,end,house,title,note:note?.slice(0,600)}));
+   const signature=JSON.stringify([profile.events.map(e=>[e.start,e.end,e.house,e.title,e.note]),x.input.system,x.input.zone,x.input.offset,
+     {visible:rules.visible,enabled:rules.enabled,receptions:rules.receptions,common:rules.common,orbs:rules.orbs}]);
+   const match=profile.results.find(t=>upgradeSignature(t.signature)===signature);
+   return (match?.links??[]).slice(offset,offset+10).map(({planet,house,sphere,basis})=>({planet,house,sphere,basis:basis?.slice(0,500)}))
  };
  c.draft='';render();
  try{
- const reply=await answer({ai,catalog:prefs.tools,mode:x.mode,history,question,chart:chartTables(x,m,house,prefs.rules),manual:method.value,send,status});
+ const reply=await answer({ai,catalog:prefs.tools,mode:x.mode,history,chats:c.chats,question,data:{x,m,house,rules},manual:method.value,send,status,check,call,life});
  history.push({...reply,question,date,mode,model:ai.model});
  if(c===current)$('modelNotice').textContent='';
  if(c.index>=0)c.chats.splice(c.index,1);
  c.chats.unshift(history);c.index=0;task.question='';status('Сохранение…');await save(c)
- }catch(e){c.draft=question;status(String(e))}
+ }catch(e){c.draft=question;status(e.message||String(e))}
  finally{job=null;if(current===c){render();prompt.focus()}else buttons()}
 }
 $('showTables').onclick=()=>{
  if(!context)return;
  const {x,m,house}=context;
- $('tableText').textContent=chartTables(x,m,house,prefs.rules);
+ const raw=$('rawChart');
+ raw.checked=false;
+ const update=()=>{$('tableText').textContent=raw.checked?JSON.stringify(chartJSON(x,m,house,prefs.rules),null,2):chartTables(x,m,house,prefs.rules)};
+ raw.onchange=update;update();
  $('tablesDialog').showModal()
 };
 $('closeTables').onclick=()=>$('tablesDialog').close();
