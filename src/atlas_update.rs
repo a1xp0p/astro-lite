@@ -31,7 +31,7 @@ static MOVED: LazyLock<HashMap<Key, (f64, f64)>> = LazyLock::new(|| {
 
 // Снимки карт не содержат ссылок 1С. Сопоставляем только точное старое место.
 pub fn chart(mut row: Value) -> Value {
-    for k in ["input", "second"] {
+    for k in ["input", "second", "meeting"] {
         let Some(x) = row.get_mut(k) else { continue };
         if let (Some(place), Some(zone), Some(lat), Some(lon)) = (
             x["place"].as_str(),

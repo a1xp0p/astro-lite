@@ -27,8 +27,8 @@ input,select{display:block;color:var(--ink);width:100%;margin-top:4px;font-size:
 .pair{gap:9px}.pair label{flex:1}.pair:first-of-type label:first-child{flex:1.4}
 .primary{color:white;background:#1a4354;border-color:#1a4354;padding:11px;margin-top:3px}
 .field{position:relative}
-#hits{position:absolute;background:white;max-height:250px;overflow:auto;box-shadow:0 10px 24px #172e4126;border-radius:10px;z-index:5;width:100%}
-#hits button,#content button{display:block;width:100%;text-align:left;padding:10px;border:none;border-bottom:1px solid var(--line);border-radius:0}
+#hits,#solarHits{position:absolute;background:white;max-height:250px;overflow:auto;box-shadow:0 10px 24px #172e4126;border-radius:10px;z-index:5;width:100%}
+#hits button,#solarHits button,#content button{display:block;width:100%;text-align:left;padding:10px;border:none;border-bottom:1px solid var(--line);border-radius:0}
 small{display:block;color:var(--muted);font-size:12px}
 #center{background:#fff;border-inline:1px solid var(--line);display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0}
 #heading{text-align:center;padding:20px 8px 7px}

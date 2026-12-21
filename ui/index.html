@@ -2,7 +2,7 @@
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Astro Lite 0.8.0</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
+<title>Astro Lite 0.8.1</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
 </head><body>
 <header><button id="new">＋ Новая карта</button><button id="library">Мои карты</button><button id="settings">Настройки</button>
 <div id="modes" role="group" aria-label="Вид карты"><button data-mode="natal" class="on">Натал</button><button data-mode="transit">Транзит</button><button data-mode="synastry">Синастрия</button><button data-mode="direction">Дирекция</button><button data-mode="solar">Соляр</button></div>
@@ -21,6 +21,14 @@
 <div class="pair"><label>Широта<input type="number" step="any" min="-89.999999" max="89.999999" id="lat" required></label><label>Долгота<input type="number" step="any" min="-180" max="180" id="lon" required></label></div>
 <label>Сдвиг от UTC, часы<input id="offset" type="number" step="any" min="-24" max="24" placeholder="По атласу"></label>
 
+</fieldset>
+<fieldset id="solarLocation" hidden disabled>
+<div class="field"><label>Место встречи Соляра<input id="solarPlace" autocomplete="off" placeholder="Город или посёлок"></label>
+<div id="solarHits" hidden></div></div>
+<small id="solarRegion"></small>
+<div class="pair"><label>Широта<input type="number" step="any" min="-89.999999" max="89.999999" id="solarLat" required></label><label>Долгота<input type="number" step="any" min="-180" max="180" id="solarLon" required></label></div>
+<label>Сдвиг от UTC, часы<input id="solarOffset" type="number" step="any" min="-24" max="24" placeholder="По атласу"></label>
+<button type="button" id="solarReset">Вернуть место рождения</button>
 </fieldset>
 <fieldset id="target" hidden disabled>
 <div class="pair"><label>Дата расчёта<input type="date" id="onDate" required></label><label>Время<input type="time" required id="onTime"></label></div>

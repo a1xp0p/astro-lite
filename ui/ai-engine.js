@@ -28,7 +28,7 @@ export function chartTables(x,m,house,rules){
  r.houses.forEach((d,i)=>row(i+1,pos(d)))
  }
  }
- ring(m,x.mode==='solar'?'Соляр · '+x.second.date+' · UTC '+m.offset/3600:'① Натал');
+ ring(m,x.mode==='solar'?'Соляр · '+x.second.place+' · '+x.second.date+' · UTC '+m.offset/3600:'① Натал');
  if(m.outer)ring(m.outer,'② '+(x.mode==='synastry'?'Партнёр':modes[x.mode]));
  lines.push('','Аспекты');
  row('Тело ①',m.outer?'Тело ②':'Тело ①','Аспект','Угол','Орбис','Фаза');

@@ -52,6 +52,25 @@ function input(){
  if(previous?.originalDate&&previous.name===data.name&&previous.lat===data.lat&&previous.lon===data.lon&&previous.date.slice(0,16)===data.date.slice(0,16)&&(previous.date.slice(17)||'00')===(data.date.slice(17)||'00'))data.originalDate=previous.originalDate;
  return data
 }
+let meeting=null,cleanMeeting='null',solarZone='';
+function writeMeeting(){
+ const site=meeting??base;
+ $('solarPlace').value=site.place;
+ $('solarLat').value=site.lat;
+ $('solarLon').value=site.lon;
+ solarZone=site.zone||'';
+ const offset=meeting?meeting.offset:solarZone?null:base.offset;
+ $('solarOffset').value=offset==null?'':offset/3600;
+ $('solarOffset').placeholder=solarZone?'По атласу':'Вручную';
+ $('solarRegion').textContent=(meeting?'Выбранное место':'Место рождения')+(solarZone?' · '+solarZone:'');
+ $('solarReset').disabled=!meeting
+}
+function readMeeting(){
+ const num=id=>$(id).value===''?null:Number($(id).value);
+ const hours=num('solarOffset');
+ meeting={place:$('solarPlace').value.trim(),lat:num('solarLat'),lon:num('solarLon'),zone:solarZone,offset:hours==null?null:Math.round(hours*3600)};
+ $('solarReset').disabled=false
+}
 let solarYear=new Date().getFullYear(),cleanYear=solarYear;
 const modes={natal:'Натал',transit:'Транзит',synastry:'Синастрия',direction:'Дирекция',solar:'Соляр'};
 let mode='natal',slot=0,base,partner,eventTime;
@@ -75,13 +94,13 @@ function fields(x){
 function remember(all=false){
  cleanBase=fields(base);
  if(all||mode==='synastry')cleanPartner=fields(partner);
- if(all||mode==='solar')cleanYear=solarYear;
+ if(all||mode==='solar'){cleanYear=solarYear;cleanMeeting=JSON.stringify(meeting)}
  if(all||timed())cleanEvent=fields(eventTime)
 }
 function chartInput(){
  const input={...base,system:prefs.system};
  const second=timed()?{...input,...eventTime}:mode==='synastry'?{...partner,system:prefs.system}:null;
- return mode==='solar'?{mode,input,year:solarYear,second:record?.mode==='solar'&&record.year===solarYear?record.second:null}:{mode,input,second}
+ return mode==='solar'?{mode,input,year:solarYear,meeting,second:record?.mode==='solar'&&record.year===solarYear?record.second:null}:{mode,input,second}
 }
 const buttons=[...document.querySelectorAll('#modes [data-mode]')];
 function writeBirth(x){
@@ -99,32 +118,34 @@ function currentTime(){
 function capture(){
  if(!slot)base=input();
  else if(timed())eventTime={date:$('onDate').value+'T'+$('onTime').value,offset:$('onOffset').value===''?null:Math.round(3600*Number($('onOffset').value))};
- else partner=input()
+ else if(mode==='synastry')partner=input()
 }
 function short(x){return [x.name||x.place,stamp(x.date)].filter(Boolean).join(' · ')}
 function editor(index){
  slot=index;closeHits();showSource();
  const target=slot===1&&timed();
- $('birth').hidden=$('birth').disabled=target;
+ const solar=slot===1&&mode==='solar';
+ $('birth').hidden=$('birth').disabled=target||solar;
+ $('solarLocation').hidden=$('solarLocation').disabled=!solar;
  $('target').hidden=$('target').disabled=!target;
- $('switch').hidden=mode==='natal'||mode==='solar';
+ $('switch').hidden=mode==='natal';
  $('highlight').hidden=!['direction','synastry'].includes(mode);
  $('solarInfo').hidden=mode!=='solar';
- if(mode==='solar')$('solarInfo').textContent='Соляр · '+solarYear;
+ if(mode==='solar'&&record?.mode!=='solar')$('solarInfo').textContent='Соляр · '+solarYear;
  $('first').textContent=mode==='synastry'?'Карта 1':'Натал';
  $('second').textContent=mode==='synastry'?'Карта 2':modes[mode];
  $('first').classList.toggle('on',!slot);$('second').classList.toggle('on',!!slot);
- $('context').textContent=slot?'Внутри · '+short(base):mode==='synastry'&&partner.date.length>=16?'Снаружи · '+short(partner):'';
+ $('context').textContent=slot?(solar?'Натал · ':'Внутри · ')+short(base):mode==='synastry'&&partner.date.length>=16?'Снаружи · '+short(partner):'';
  timeButtons()
  buttons.forEach(b=>{b.classList.toggle('on',b.dataset.mode===mode);b.setAttribute('aria-pressed',String(b.dataset.mode===mode))});
  if(target){
   $('onDate').value=eventTime.date.slice(0,10);$('onTime').value=eventTime.date.slice(11);
   $('onOffset').value=eventTime.offset==null?'':eventTime.offset/3600;
   $('rule').textContent=(mode==='direction'?'Шаг 1° за 365,2425 суток. Дома натала.':'Дома транзита рассчитаны для места рождения. Потяните карту вправо или вверх на час вперёд, влево или вниз — назад.')+' Проверьте сдвиг UTC на выбранную дату.'
- }else writeBirth(slot?partner:base)
+ }else if(solar)writeMeeting();else writeBirth(slot?partner:base)
 }
 function reset(blank=false){
- opened={};mode='natal';solarYear=new Date().getFullYear();eventTime=currentTime();
+ opened={};meeting=null;mode='natal';solarYear=new Date().getFullYear();eventTime=currentTime();
  base={name:'',date:eventTime.date,place:'Москва',lat:55.752222,lon:37.615556,zone:'USSR06',offset:null,system:prefs.system};
  if(blank)base={...base,date:'',place:'',lat:null,lon:null,zone:''};
  partner={...base,date:'',name:''};clearMap();editor(0);remember(true);message('');
@@ -139,42 +160,57 @@ function clearMap(){
 function switchMode(next){
  if(next===mode)return;
  if(!slot&&!$('editor').reportValidity())return;
- capture();mode=next;if(mode==='solar'){solarYear=cleanYear=new Date().getFullYear();delete opened.solar}clearMap();editor(timed()||mode==='synastry'?1:0);
+ capture();mode=next;if(mode==='solar'){solarYear=cleanYear=new Date().getFullYear();delete opened.solar}clearMap();editor(mode==='natal'?0:1);
  if(mode==='synastry'&&partner.date.length<16){message('Введите данные партнёра или выберите сохранённую карту.');return}
  if($('editor').reportValidity())calculate()
 }
 buttons.forEach(b=>b.onclick=()=>switchMode(b.dataset.mode));
-$('first').onclick=()=>{capture();editor(0)};
+$('first').onclick=()=>{if(mode==='solar'&&slot&&!$('editor').reportValidity())return;capture();editor(0)};
 $('second').onclick=()=>{if(!slot&&!$('editor').reportValidity())return;capture();editor(1)};
 $('now').onclick=()=>{eventTime=currentTime();editor(1);calculate()};
 $('new').onclick=()=>beforeReplace(()=>{reset(true);$('name').focus()});
-function changed(){clearChat();transitRun=drag=null;record=null;syncEvents();seq++;blockSave(false);message('')}
+function changed(){if(mode==='solar')$('solarInfo').textContent='Соляр · '+solarYear;clearChat();transitRun=drag=null;record=null;syncEvents();seq++;blockSave(false);message('')}
 $('editor').oninput=changed;
 $('editor').onsubmit=e=>{e.preventDefault();calculate()};
-function closeHits(){lookup++;$('hits').hidden=true}
+function closeHits(){lookup++;$('hits').hidden=$('solarHits').hidden=true}
 document.addEventListener('click',e=>{if(!e.target.closest('.field'))closeHits()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeHits()});
-function manual(){zone='';$('offset').placeholder='Вручную';$('region').textContent='Укажите сдвиг UTC вручную.'}
-$('lat').oninput=$('lon').oninput=manual;
-$('place').oninput=async()=>{
- manual();$('lat').value=$('lon').value='';closeHits();
- const id=lookup,q=$('place').value.trim();if(q.length<2)return;
- try{
- const cities=await invoke('places',{q,edits:prefs.cities});if(id!==lookup)return;
- const box=$('hits');box.replaceChildren();box.hidden=false;
- if(!cities.length)box.append(element('p','Нет совпадений. Введите координаты вручную.'));
- for(const row of cities){
- const [city,country,area,z,lat,lon]=row.split('|');
- const b=element('button',city);b.type='button';
- b.append(element('small',[area,country].filter(Boolean).join(', ')+' · '+lat+', '+lon));
- b.onclick=()=>{
- closeHits();zone=z;$('offset').placeholder=z?'По атласу':'Вручную';$('place').value=city;$('lat').value=lat;$('lon').value=lon;$('offset').value='';
- $('region').textContent=[area,country].filter(Boolean).join(', ');changed()
- };
- box.append(b)
+function setupPlace(solar){
+ const field=name=>$(solar?'solar'+name[0].toUpperCase()+name.slice(1):name);
+ const place=field('place'),lat=field('lat'),lon=field('lon'),offset=field('offset'),region=field('region'),box=field('hits');
+ function setZone(value){
+   if(solar)solarZone=value;else zone=value;
+   offset.placeholder=value?'По атласу':'Вручную'
  }
- }catch(e){message(e,true)}
-};
+ function manual(){
+   setZone('');region.textContent='Укажите сдвиг UTC вручную.'
+ }
+ lat.oninput=lon.oninput=manual;
+ place.oninput=async()=>{
+   manual();lat.value=lon.value='';closeHits();
+   if(solar)offset.value='';
+   const id=lookup,q=place.value.trim();if(q.length<2)return;
+   try{
+     const cities=await invoke('places',{q,edits:prefs.cities});if(id!==lookup)return;
+     box.replaceChildren();box.hidden=false;
+     if(!cities.length)box.append(element('p','Нет совпадений. Введите координаты вручную.'));
+     for(const row of cities){
+       const [city,country,area,z,y,x]=row.split('|');
+       const b=element('button',city);b.type='button';
+       b.append(element('small',[area,country].filter(Boolean).join(', ')+' · '+y+', '+x));
+       b.onclick=()=>{
+         closeHits();setZone(z);place.value=city;lat.value=y;lon.value=x;offset.value='';
+         region.textContent=[area,country].filter(Boolean).join(', ');changed();
+         if(solar){readMeeting();if(z)calculate();else offset.focus()}
+       };
+       box.append(b)
+     }
+   }catch(e){if(id===lookup)message(e,true)}
+ }
+}
+setupPlace(false);setupPlace(true);
+$('solarLocation').oninput=readMeeting;
+$('solarReset').onclick=()=>{meeting=null;closeHits();writeMeeting();changed();calculate()};
 async function calculate(){
  transitRun=drag=null;
  closeHits();
@@ -191,17 +227,20 @@ async function calculate(){
 function compute(x){
  const rules=structuredClone(prefs.rules);
  if(prefs.linkDirections){rules.orbs[3]=rules.orbs[1];rules.common[3]=rules.common[1]}
- if(x.mode==='solar')return invoke('solar',{input:x.input,year:x.year,rules}).then(([map,target])=>{x.second=target;return map});
+ if(x.mode==='solar')return invoke('solar',{input:x.input,year:x.year,meeting:x.meeting,rules}).then(([map,target])=>{x.second=target;return map});
  return invoke('calculate',{...x,rules})
 }
 function display(x,m,keepView){
  const {second}=x;
  record=x;result=m;
- const lines=x.mode==='solar'?['Соляр '+x.year+' · '+stamp(second.date)+' · '+utc(m.offset),base.name+' · '+base.place]:[(m.outer?'① ':'')+short(base)+' · '+utc(m.offset)];
+ const lines=x.mode==='solar'?['Соляр '+x.year+' · '+stamp(second.date)+' · '+utc(m.offset),base.name+' · '+second.place]:[(m.outer?'① ':'')+short(base)+' · '+utc(m.offset)];
  if(m.outer)lines.push('② '+(timed()?modes[mode]+' · '+stamp(second.date):short(second))+' · '+utc(m.outer.offset));
  if(m.outer?.arc!=null)lines.push('Дуга '+m.outer.arc.toFixed(5)+'°');
  $('summary').textContent=lines.join('\n');
- if(x.mode==='solar')$('solarInfo').textContent=lines[0]+' · '+base.place;
+ if(x.mode==='solar'){
+   $('solarInfo').textContent=lines[0]+' · '+(second.place||[second.lat,second.lon].join(', '));
+   if(slot&&solarZone)$('solarOffset').placeholder=utc(m.offset)+' · авто'
+ }
  if(x.mode!=='solar'&&!$('birth').hidden)$('offset').placeholder=zone?utc(slot?m.outer.offset:m.offset)+' · авто':'Вручную';
  setChat(x,m,houseOf,$('summary').textContent);
  paintChart();syncEvents();
@@ -233,7 +272,7 @@ function shifted(value,unit,d){
 }
 function shift(unit,d){
  if(!$('editor').reportValidity())return;
- if(mode==='solar'){capture();solarYear+=d;editor(0);clearMap();calculate();return}
+ if(mode==='solar'){capture();solarYear+=d;clearMap();editor(1);calculate();return}
  if(timed()&&!slot){capture();editor(1)}
  const date=$(timed()?'onDate':'date'),time=$(timed()?'onTime':'time');
  const value=shifted(date.value+'T'+time.value,unit,d);
@@ -244,7 +283,7 @@ function beforeReplace(proceed){
  capture();
  const firstEdited=fields(base)!==cleanBase;
  const secondEdited=mode==='synastry'&&fields(partner)!==cleanPartner;
- const eventEdited=mode==='solar'?solarYear!==cleanYear:timed()&&fields(eventTime)!==cleanEvent;
+ const eventEdited=mode==='solar'?solarYear!==cleanYear||JSON.stringify(meeting)!==cleanMeeting:timed()&&fields(eventTime)!==cleanEvent;
  if(!firstEdited&&!secondEdited&&!eventEdited){proceed();return}
  const x=chartInput();
  // Allow saving the first natal while the other participant is still blank.
@@ -264,6 +303,7 @@ function saveDialog(x,asCopy,proceed){
  if(asCopy)field.value=((entry?.label||x.input.name||x.input.place||modes[x.mode]).slice(0,110)+' — копия');
  const describe=p=>[p.name||p.place,p.date.length>=16?stamp(p.date):''].filter(Boolean).join(' · ');
  const summary=[modes[x.mode],describe(x.input)];
+ if(x.mode==='solar')summary.push((x.meeting??x.input).place);
  if(x.second)summary.push(x.mode==='synastry'?describe(x.second):x.second.date.replace('T',' '));
  $('unsavedCard').textContent=summary.filter(Boolean).join('\n');
  $('saveProblem').textContent='';
@@ -303,10 +343,11 @@ $('saveAs').onclick=()=>saveCurrent(true);
 function openRecord(file){
  opened={[file.mode||'natal']:sourceOf(file)};
  mode=file.mode||'natal';base=file.input;
+ meeting=mode==='solar'?file.meeting??null:null;
  if(mode==='solar')solarYear=file.year;
  partner=mode==='synastry'?file.second:{...base,date:'',name:''};
  eventTime=timed()?{date:file.second.date,offset:file.second.offset}:currentTime();
- clearMap();editor(timed()||mode==='synastry'?1:0);remember(true);calculate()
+ clearMap();editor(mode==='natal'?0:1);remember(true);calculate()
 }
 import {setupEventView} from './event-view.js';
 import {library} from './library.js';
@@ -319,7 +360,7 @@ function replaceNative(person,file){
  }
  // In timed modes the second editor holds the event, never a second person.
  if(mode==='synastry'&&slot===1)partner={...person};
- else base={...person};
+ else {base={...person};meeting=null;cleanMeeting='null'}
  clearMap();editor(slot);remember();message('');
  if(mode==='synastry'&&!slot&&(partner.date.length<16||partner.lat==null||partner.lon==null)){
    message('Выберите «Карта 2» и заполните данные партнёра.');return

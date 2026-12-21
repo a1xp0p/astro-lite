@@ -349,17 +349,33 @@ fn epoch() -> i64 {
 pub fn current_planets() -> Result<[(f64, f64); 13]> {
     planets(time::OffsetDateTime::now_utc().unix_timestamp() - epoch())
 }
+#[derive(Deserialize)]
+pub struct SolarPlace {
+    place: String,
+    lat: f64,
+    lon: f64,
+    zone: String,
+    offset: Option<i32>,
+}
+
 #[tauri::command]
 pub fn solar(
     atlas: tauri::State<Atlas>,
     input: Input,
     year: i32,
+    meeting: Option<SolarPlace>,
     rules: Rules,
 ) -> Result<(Map, Input)> {
-    solar_return(&atlas, &input, year, &rules)
+    solar_return(&atlas, &input, year, meeting.as_ref(), &rules)
 }
 // Search around the birthday rather than Jan 1 to handle year boundaries.
-fn solar_return(a: &Atlas, x: &Input, year: i32, rules: &Rules) -> Result<(Map, Input)> {
+fn solar_return(
+    a: &Atlas,
+    x: &Input,
+    year: i32,
+    meeting: Option<&SolarPlace>,
+    rules: &Rules,
+) -> Result<(Map, Input)> {
     if !(1800..=2040).contains(&year) {
         return Err("Соляр доступен за 1800–2040 годы.");
     }
@@ -386,7 +402,18 @@ fn solar_return(a: &Atlas, x: &Input, year: i32, rules: &Rules) -> Result<(Map, 
             hi
         };
     let mut target = x.clone();
-    let mut offset = birth.offset;
+    // The destination affects only civil time and the local house frame.
+    if let Some(place) = meeting {
+        target.place.clone_from(&place.place);
+        target.lat = place.lat;
+        target.lon = place.lon;
+        target.zone.clone_from(&place.zone);
+    }
+    let fixed = meeting.and_then(|p| p.offset);
+    if fixed.is_some_and(|s| !(-86400..=86400).contains(&s)) {
+        return Err("Проверьте сдвиг UTC места встречи соляра.");
+    }
+    let mut offset = fixed.unwrap_or(birth.offset);
     for _ in 0..4 {
         let dt = time::OffsetDateTime::from_unix_timestamp(utc + i64::from(offset)).unwrap();
         target.date = format!(
@@ -396,9 +423,11 @@ fn solar_return(a: &Atlas, x: &Input, year: i32, rules: &Rules) -> Result<(Map, 
             dt.minute(),
             dt.second()
         );
-        let next = a
-            .offset(&x.zone, datetime(&target.date)?.0)
-            .unwrap_or(birth.offset);
+        let stamp = datetime(&target.date)?.0;
+        let next = fixed
+            .or_else(|| a.offset(&target.zone, stamp))
+            .or_else(|| meeting.is_none().then_some(birth.offset))
+            .ok_or("Укажите сдвиг UTC для места встречи соляра.")?;
         if next == offset {
             break;
         }
@@ -706,15 +735,55 @@ mod tests {
             };
             let birth = calculate(&a, &x).unwrap();
             for y in [2000, 2025, 2026, 2027] {
-                let (m, t) = solar_return(&a, &x, y, &Rules::default()).unwrap();
+                let (m, t) = solar_return(&a, &x, y, None, &Rules::default()).unwrap();
                 assert!(delta(m.planets[0].0 - birth.planets[0].0).abs() < 0.000007);
                 assert_eq!(calculate(&a, &t).unwrap().houses, m.houses);
                 if y == 2000 {
                     assert_eq!(t.date, date)
                 }
             }
-            assert!(solar_return(&a, &x, 2041, &Rules::default()).is_err());
+            assert!(solar_return(&a, &x, 2041, None, &Rules::default()).is_err());
         }
+    }
+    #[test]
+    fn solar_relocation() {
+        let a = Atlas::load();
+        let rules = Rules::default();
+        let x = Input {
+            name: "Test".into(),
+            date: "1995-02-11T21:15".into(),
+            place: "Москва".into(),
+            lat: 55.75,
+            lon: 37.62,
+            zone: "USSR06".into(),
+            offset: Some(10800),
+            system: "placidus".into(),
+        };
+        let mut place = SolarPlace {
+            place: "Владивосток".into(),
+            lat: 43.133333,
+            lon: 131.9,
+            zone: "USSR54".into(),
+            offset: None,
+        };
+        let (home, b) = solar_return(&a, &x, 2026, None, &rules).unwrap();
+        let (away, t) = solar_return(&a, &x, 2026, Some(&place), &rules).unwrap();
+        assert_eq!(away.offset, 36000);
+        assert_eq!(
+            datetime(&t.date).unwrap().1 - 36000,
+            datetime(&b.date).unwrap().1 - 10800
+        );
+        assert_eq!(home.planets, away.planets);
+        assert_ne!(home.houses, away.houses);
+        assert_eq!(calculate(&a, &t).unwrap().houses, away.houses);
+        assert_eq!(t.place, place.place);
+        assert_eq!(x.place, "Москва");
+        place.zone.clear();
+        assert!(solar_return(&a, &x, 2026, Some(&place), &rules).is_err());
+        place.offset = Some(19800);
+        let (manual, _) = solar_return(&a, &x, 2026, Some(&place), &rules).unwrap();
+        assert_eq!(manual.offset, 19800);
+        assert_eq!(home.planets, manual.planets);
     }
     #[test]
     fn double_charts() {
