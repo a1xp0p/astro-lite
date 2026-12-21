@@ -20,3 +20,9 @@ settings.json
 Thumbs.db
 .idea/
 .vscode/
+/.private/
+*.exe
+*.pdb
+*.msi
+*.app/
+*.zip
