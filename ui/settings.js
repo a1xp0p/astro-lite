@@ -201,12 +201,41 @@ function orbs(box,r){
  modes.forEach((m,k)=>bar.append(button(m,()=>show(k))));
  box.append(bar,panel);show(0)
 }
+let feedbackForm;
+function feedback(box){
+ if(feedbackForm){box.append(feedbackForm);return}
+ const form=el('form','','feedbackForm'),topic=el('input'),body=el('textarea'),reply=el('input'),status=el('small');
+ feedbackForm=form;
+ topic.maxLength=90;topic.required=true;body.maxLength=1500;body.required=true;
+ reply.type='email';reply.maxLength=254;reply.autocomplete='email';reply.placeholder='Необязательно';
+ status.setAttribute('role','status');
+ const send=el('button','Отправить','primary');send.type='submit';
+ const label=(title,control)=>{const l=el('label',title);l.append(control);return l};
+ form.append(label('Ваш адрес для ответа',reply),label('Тема',topic),label('Сообщение',body),
+   el('small','В тему добавится версия Astro Lite. Карты, события и переписка не прикладываются.'),send,status);
+ form.oninput=()=>{status.textContent=''};
+ form.onsubmit=async e=>{
+   e.preventDefault();
+   if(send.disabled)return;
+   if(!topic.value.trim()||!body.value.trim()){status.textContent='Заполните тему и сообщение.';return}
+   const data={subject:topic.value.trim(),body:body.value,reply:reply.value.trim()};
+   send.disabled=topic.disabled=body.disabled=reply.disabled=true;
+   status.textContent='Отправка…';
+   try{
+     await invoke('feedback',data);
+     form.reset();status.textContent='Спасибо! Почтовый сервер принял сообщение.'
+   }catch(error){status.textContent=String(error)}
+   finally{send.disabled=topic.disabled=body.disabled=reply.disabled=false}
+ };
+ box.append(form)
+}
 const groups=['Карты','Тела','Орбисы','Внешний вид',...sections,'Атлас','Настройки ИИ','Инструменты ИИ','Данные карты'];
+const feedbackIndex=groups.push('Обратная связь')-1;
 function toggle(object,key,title){
  const label=el('label','','toggle');label.append(input(object,key,'checkbox',title),title);return label
 }
 function render(i){
- section=i;$('defaultPrefs').hidden=false;$('prefError').textContent='';
+ section=i;$('defaultPrefs').hidden=i===feedbackIndex;$('prefError').textContent='';
  const box=$('page');box.replaceChildren();box.scrollTop=0;
  for(const b of $('tree').querySelectorAll('button'))b.classList.toggle('on',+b.dataset.id===i);
  $('tree').querySelector('button.on')?.scrollIntoView({block:'nearest'});
@@ -250,6 +279,7 @@ function render(i){
    };
    box.append(el('h3','Лицензия шрифта'),license);
  }else if(i===8)atlas(box);
+ else if(i===feedbackIndex)feedback(box);
  else if(i===9)connection(box,draft.ai);
  else if(i===10)directoryAI(box,draft);
  else directory(box,i-4)
@@ -264,6 +294,7 @@ export function setupSettings(apply){
  const tree=$('tree'),dirs=el('details');dirs.open=true;dirs.append(el('summary','Справочники'));
  groups.forEach((g,i)=>{
    const b=button(g,()=>render(i));b.dataset.id=i;
+   if(i===feedbackIndex)b.className='feedbackLink';
    if(i===11){b.className='chartChild';tree.querySelector('[data-id="0"]').after(b)}
    else (i<4||i>=8?tree:dirs).append(b);
    if(i===3)tree.append(dirs)

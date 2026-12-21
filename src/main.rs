@@ -4,6 +4,7 @@ mod atlas_update;
 mod engine;
 mod groups;
 mod library;
+mod mail;
 mod updates;
 use engine::{Atlas, Input, Map};
 use std::{fs, io::Write, path::PathBuf};
@@ -254,6 +255,7 @@ fn main() {
             places,
             atlas_page,
             zones,
+            mail::feedback,
             calculate,
             save_chart,
             delete_chart,
