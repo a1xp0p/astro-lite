@@ -59,7 +59,7 @@ function offsetLabel(n){
  const a=Math.abs(n);
  return (n<0?'−':'+')+Math.floor(a/3600)+':'+pad(Math.floor(a/60)%60)+(a%60?':'+pad(a%60):'')
 }
-export function setupZet(getPrefs){
+export function setupZet(getPrefs,refreshLibrary){
  const $=id=>document.getElementById(id),{invoke}=window.__TAURI__.core;
  const dialog=$('zet'),file=$('zetFile'),group=$('zetGroup'),all=$('zetAll'),apply=$('zetApply');
  const summary=$('zetSummary'),scroll=$('zetScroll'),body=$('zetRows'),pageSize=75;
@@ -70,10 +70,10 @@ export function setupZet(getPrefs){
    scroll.hidden=$('zetPrev').hidden=$('zetNext').hidden=true;
    summary.textContent='Выберите файл для предварительного просмотра.';$('zetPage').textContent=''
  }
- $('importZet').onclick=()=>{reset();file.value='';dialog.showModal()};
+ let changed=false;
  $('zetClose').onclick=()=>dialog.close();
  dialog.oncancel=e=>{if(busy)e.preventDefault()};
- dialog.onclose=()=>{file.value='';reset()};
+ dialog.onclose=()=>{file.value='';reset();if(changed)refreshLibrary()};
  function update(){
    const selected=rows.filter(r=>r.selected).length;
    summary.textContent=[encoding,'Всего '+rows.length,'Выбрано '+selected,'Дубликаты '+counts.duplicates,'Ошибки '+counts.errors].join(' · ');
@@ -177,10 +177,11 @@ export function setupZet(getPrefs){
      }
    }catch(e){problem=' '+String(e)}
    finally{
-     busy=false;dialog.inert=false;
+     changed ||= added>0;busy=false;dialog.inert=false;
      reset();file.value='';
      summary.textContent='Добавлено в «Мои карты» · '+added+' из '+selected.length+'.'+problem;
      $('zetClose').focus()
    }
  }
+ return ()=>{changed=false;reset();file.value='';dialog.showModal()};
 }

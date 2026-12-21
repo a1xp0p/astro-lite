@@ -2,9 +2,9 @@
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Astro Lite 0.8.7</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
+<title>Astro Lite 0.8.8</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
 </head><body>
-<header><button id="new">＋ Новая карта</button><button id="library">Мои карты</button><button id="importZet">Импорт</button><button id="settings">Настройки</button>
+<header><button id="new">＋ Новая карта</button><button id="library">Мои карты</button><button id="settings">Настройки</button><button id="feedbackOpen">Обратная связь</button>
 <div id="modes" role="group" aria-label="Вид карты"><button data-mode="natal" class="on">Натал</button><button data-mode="transit">Транзит</button><button data-mode="synastry">Синастрия</button><button data-mode="direction">Дирекция</button><button data-mode="solar">Соляр</button></div>
 <div class="brand"><img src="logo.svg" alt="">Astro <small>LITE</small></div></header>
 <main id="workspace"><aside id="left">
@@ -83,12 +83,15 @@
  <footer><button id="savePrefs" class="primary">Записать и закрыть</button><button id="cancelPrefs">Отмена</button><button id="defaultPrefs">Сбросить раздел</button><small id="prefError" role="status"></small></footer>
 </section>
 <dialog id="dialog"><button id="close" aria-label="Закрыть">×</button><h2 id="modalTitle"></h2><div id="content"></div></dialog>
+<dialog id="feedbackDialog" aria-labelledby="feedbackTitle">
+ <div class="chatHead"><h2 id="feedbackTitle">Обратная связь</h2><button id="feedbackClose">Закрыть</button></div>
+</dialog>
 <dialog id="zet" aria-labelledby="zetTitle">
  <div class="chatHead"><h2 id="zetTitle">Импорт из ZET</h2><button id="zetClose">Закрыть</button></div>
  <div class="pair"><label>База ZET (.zbs)<input type="file" id="zetFile" accept=".zbs,.ZBS"></label><label>Группа в «Моих картах»<select id="zetGroup"></select></label></div>
  <small>Данные обрабатываются на компьютере. Местное время, поправка UTC и координаты берутся из ZET. Существующие карты сохраняются.</small>
  <div id="zetSummary" role="status"></div>
- <div id="zetScroll" hidden><table><thead><tr><th><input id="zetAll" type="checkbox" aria-label="Выбрать все новые карты"></th><th>Строка</th><th>Имя или событие</th><th>Дата и время</th><th>UTC</th><th>Место</th></tr></thead><tbody id="zetRows"></tbody></table></div>
+ <div id="zetScroll" hidden><table><thead><tr><th><input id="zetAll" type="checkbox" aria-label="Выбрать все новые карты"></th><th title="Номер строки">Строка</th><th>Имя или событие</th><th>Дата и время</th><th>UTC</th><th>Место</th></tr></thead><tbody id="zetRows"></tbody></table></div>
  <div class="chatHead"><button id="zetPrev" hidden>← Назад</button><small id="zetPage"></small><button id="zetNext" hidden>Далее →</button><button class="primary" id="zetApply" disabled>Импортировать</button></div>
 </dialog>
 <dialog id="deleteDialog" aria-labelledby="deleteHeading" aria-describedby="deleteDetails deleteWarning">

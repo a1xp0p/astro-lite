@@ -377,11 +377,17 @@ svg.chainMap{width:100%;height:auto;max-width:420px;margin:0 auto 8px}
 .chainSymbol:is(:hover,:focus-visible,[aria-pressed=true]) circle:first-of-type{stroke:#af7625;fill:#fff0cc;stroke-width:2.5}
 
 
-.feedbackForm{max-width:680px}
-#tree:has(.feedbackLink){display:flex;flex-direction:column;padding-bottom:0}
-#tree:has(.feedbackLink)>*{flex:none}
-#tree .feedbackLink{margin-top:auto;position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);border-radius:0;padding-block:13px;font-weight:600;z-index:1}
-#tree .feedbackLink:is(.on,:hover){background:#ffedb9;color:#433618}
+#feedbackDialog{width:min(580px,94%);max-height:92vh}
+#feedbackDialog h2{margin:0 auto 0 0}
+.feedbackForm{margin-top:16px}
+#tree #checkUpdates{margin-top:14px;border-top:1px solid var(--line);border-radius:0;color:#175949;font-weight:600}
+#updateStatus{display:block;padding:0 12px;color:var(--muted)}
+.libraryFolders{display:flex;flex-direction:column;min-width:0;gap:8px}
+.libraryFolders .folderSide{flex:1}
+#content #importZet{border:1px solid var(--line);border-radius:7px;text-align:center;padding:7px;color:#175949;font-weight:600}
+@media(max-width:1100px){header button,#modes button{padding:6px;font-size:13px}}
+@media(max-width:950px){header .brand{display:none}}
+@media(max-width:810px){header{gap:3px;padding:0 5px}header button,#modes button{padding:6px 4px;font-size:12px}}
 .feedbackForm .primary{justify-self:start;padding:9px 24px;margin:0}
 .feedbackForm small[role=status]{font-size:14px;color:var(--ink)}
 .panelHead{display:flex;align-items:center;gap:10px;font-weight:600;margin-bottom:8px}
@@ -406,6 +412,13 @@ svg.chainMap{width:100%;height:auto;max-width:420px;margin:0 auto 8px}
 #zet table{margin:0;background:white;border-collapse:separate;border-spacing:0;font-size:14px}
 #zet th{position:sticky;top:0;background:#f1f0eb;z-index:1}
 #zet :is(th,td){padding:8px;text-align:left;overflow-wrap:anywhere;border:0;border-bottom:1px solid var(--line)}
+#zet table{table-layout:fixed}
+#zet th:first-child{width:24px}
+#zet :is(th,td):first-child{padding-inline:4px;text-align:center}
+#zet th:nth-child(2){width:6ch;letter-spacing:-.3px;font-weight:500}
+#zet :is(th,td):nth-child(2){padding-inline:0;text-align:center;font-variant-numeric:tabular-nums}
+#zet th:nth-child(4){width:21ch}
+#zet th:nth-child(5){width:10ch}
 #zet td:nth-child(4),#zet td:nth-child(5){white-space:nowrap}
 #zet input[type=checkbox]{width:16px;height:16px;accent-color:#216151;margin:0}
 #zet tr:has(:checked) td{background:#edf6f1}

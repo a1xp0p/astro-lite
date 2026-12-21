@@ -1,3 +1,4 @@
+import {checkUpdates} from './updates.js';
 import {names,angles,aspects,titles,sections,descriptions} from './descriptions.js';
 const {invoke}=window.__TAURI__.core;
 const $=id=>document.getElementById(id);
@@ -201,11 +202,8 @@ function orbs(box,r){
  modes.forEach((m,k)=>bar.append(button(m,()=>show(k))));
  box.append(bar,panel);show(0)
 }
-let feedbackForm;
 function feedback(box){
- if(feedbackForm){box.append(feedbackForm);return}
  const form=el('form','','feedbackForm'),topic=el('input'),body=el('textarea'),reply=el('input'),status=el('small');
- feedbackForm=form;
  topic.maxLength=90;topic.required=true;body.maxLength=1500;body.required=true;
  reply.type='email';reply.maxLength=254;reply.autocomplete='email';reply.placeholder='Необязательно';
  status.setAttribute('role','status');
@@ -230,12 +228,11 @@ function feedback(box){
  box.append(form)
 }
 const groups=['Карты','Тела','Орбисы','Внешний вид',...sections,'Атлас','Настройки ИИ','Инструменты ИИ','Данные карты'];
-const feedbackIndex=groups.push('Обратная связь')-1;
 function toggle(object,key,title){
  const label=el('label','','toggle');label.append(input(object,key,'checkbox',title),title);return label
 }
 function render(i){
- section=i;$('defaultPrefs').hidden=i===feedbackIndex;$('prefError').textContent='';
+ section=i;$('prefError').textContent='';
  const box=$('page');box.replaceChildren();box.scrollTop=0;
  for(const b of $('tree').querySelectorAll('button'))b.classList.toggle('on',+b.dataset.id===i);
  $('tree').querySelector('button.on')?.scrollIntoView({block:'nearest'});
@@ -279,7 +276,6 @@ function render(i){
    };
    box.append(el('h3','Лицензия шрифта'),license);
  }else if(i===8)atlas(box);
- else if(i===feedbackIndex)feedback(box);
  else if(i===9)connection(box,draft.ai);
  else if(i===10)directoryAI(box,draft);
  else directory(box,i-4)
@@ -294,14 +290,21 @@ export function setupSettings(apply){
  const tree=$('tree'),dirs=el('details');dirs.open=true;dirs.append(el('summary','Справочники'));
  groups.forEach((g,i)=>{
    const b=button(g,()=>render(i));b.dataset.id=i;
-   if(i===feedbackIndex)b.className='feedbackLink';
    if(i===11){b.className='chartChild';tree.querySelector('[data-id="0"]').after(b)}
    else (i<4||i>=8?tree:dirs).append(b);
    if(i===3)tree.append(dirs)
  });
+ const feedbackDialog=$('feedbackDialog');
+ feedback(feedbackDialog);
+ $('feedbackOpen').onclick=()=>feedbackDialog.showModal();
+ $('feedbackClose').onclick=()=>feedbackDialog.close();
+ const check=button('Проверить обновления',()=>checkUpdates(true));
+ check.id='checkUpdates';
+ const status=el('small');status.id='updateStatus';status.setAttribute('role','status');
+ tree.append(check,status);
  $('settings').onclick=()=>{
    draft=structuredClone(prefs);$('workspace').hidden=true;$('preferences').hidden=false;
-   for(const b of document.querySelectorAll('header button'))b.disabled=true;
+   for(const b of document.querySelectorAll('header button'))b.disabled=b.id!=='feedbackOpen';
    $('settings').classList.add('on');$('prefError').textContent='';render(0)
  };
  $('cancelPrefs').onclick=close;

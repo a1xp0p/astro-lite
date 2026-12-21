@@ -355,7 +355,7 @@ function openRecord(file){
 import {setupEventView} from './event-view.js';
 import {library} from './library.js';
 import {setupZet} from './zet.js';
-setupZet(()=>prefs);
+const openZet=setupZet(()=>prefs,browse);
 function replaceNative(person,file){
  // A person selected from a composite chart is not the whole saved file.
  // Keep the active composite as the edit target, never its donor chart.
@@ -374,7 +374,7 @@ function replaceNative(person,file){
 }
 function browse(){
  const destination=mode==='synastry'?'Карта '+(slot+1):timed()||mode==='solar'?modes[mode]+' · замена натала':'Натал';
- library({destination,modes,showDialog,
+ library({destination,modes,showDialog,openZet,
    onDeleted:name=>{
      for(const key of Object.keys(opened)){
        if(opened[key]?.source.name===name)delete opened[key]
@@ -570,9 +570,9 @@ async function paintChart(){
 }
 $('transitLight').onchange=paintChart;
 setInterval(()=>{if(!document.hidden&&!$('highlight').hidden&&$('transitLight').checked)paintChart()},60000);
-checkUpdates();
 setupSettings(()=>{
  clearMap();
  if($('editor').checkValidity())calculate();else changed()
 });
+void checkUpdates();
 try{await readPrefs();reset()}catch(e){reset();$('region').textContent=String(e)}

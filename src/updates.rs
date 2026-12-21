@@ -54,23 +54,28 @@ fn client(seconds: u64) -> Result<reqwest::Client, ()> {
     reqwest::Client::builder()
         .user_agent(concat!("Astro-Lite/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
+        .connect_timeout(Duration::from_secs(3))
         .timeout(Duration::from_secs(seconds))
         .build()
         .map_err(|_| ())
 }
-async fn latest() -> Option<(String, Option<Asset>)> {
-    let r: Release = client(10)
-        .ok()?
+const CHECK_ERROR: &str =
+    "Не удалось проверить обновления. Проверьте подключение или повторите позже.";
+async fn latest() -> Result<Option<(String, Option<Asset>)>, &'static str> {
+    let r: Release = client(6)
+        .map_err(|_| CHECK_ERROR)?
         .get(API)
         .send()
         .await
-        .ok()?
-        .error_for_status()
-        .ok()?
+        .and_then(|response| response.error_for_status())
+        .map_err(|_| CHECK_ERROR)?
         .json()
         .await
-        .ok()?;
-    select_release(r, package(), env!("CARGO_PKG_VERSION"))
+        .map_err(|_| CHECK_ERROR)?;
+    if r.tag_name.strip_prefix('v').and_then(version).is_none() || r.draft || r.prerelease {
+        return Err(CHECK_ERROR);
+    }
+    Ok(select_release(r, package(), env!("CARGO_PKG_VERSION")))
 }
 fn select_release(
     r: Release,
@@ -93,14 +98,15 @@ fn select_release(
     Some((v.into(), asset))
 }
 #[tauri::command]
-pub async fn latest_release() -> Option<(String, String)> {
-    let (v, a) = latest().await?;
-    Some((v, a.map(|x| x.name).unwrap_or_default()))
+pub async fn latest_release() -> Result<Option<(String, String)>, &'static str> {
+    Ok(latest()
+        .await?
+        .map(|(v, a)| (v, a.map(|x| x.name).unwrap_or_default())))
 }
 #[tauri::command]
 pub async fn get_update(app: tauri::AppHandle, version: String) -> Result<String, &'static str> {
     let err = "Не удалось загрузить обновление. Проверьте подключение и повторите попытку.";
-    let (v, asset) = latest().await.ok_or(err)?;
+    let (v, asset) = latest().await?.ok_or(err)?;
     if version != v {
         return Err("Релиз изменился. Перезапустите программу.");
     }
@@ -165,8 +171,14 @@ pub async fn get_update(app: tauri::AppHandle, version: String) -> Result<String
     }
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("open").arg(&dir).spawn();
+    if name.ends_with("Portable.zip") {
+        return Ok(format!(
+            "SHA-256 проверен. Закройте Astro Lite. Извлеките содержимое папки из архива в текущую папку программы с заменой файлов. Оставьте Profiles рядом с AstroLite.exe. Архив — {}",
+            path.display()
+        ));
+    }
     Ok(format!(
-        "SHA-256 проверен. Закройте Astro Lite и обновите приложение из файла {}. Сохраните папку Profiles переносной версии.",
+        "SHA-256 проверен. Закройте Astro Lite и обновите приложение из файла {}.",
         path.display()
     ))
 }

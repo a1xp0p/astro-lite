@@ -8,7 +8,7 @@ function unpack(line){
  const date=d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8)+'T'+d.slice(8,10)+':'+d.slice(10,12)+(d.slice(12)==='00'?'':':'+d.slice(12));
  return {version:2,mode:'natal',input:{name,date,place,lat:+lat,lon:+lon,offset:Math.round(+tz),zone:''}};
 }
-export async function library({destination,modes,choose,openRecord,showDialog,onDeleted}){
+export async function library({destination,modes,choose,openRecord,showDialog,openZet,onDeleted}){
  let bank=false;
  const wrap=node('section'),search=node('input'),status=node('small','Загрузка…'),list=node('div'),footer=node('div');
  const next=node('button','Далее →'),prev=node('button','← Назад');
@@ -25,7 +25,10 @@ export async function library({destination,modes,choose,openRecord,showDialog,on
    }
    pane.append(filters)
  }
- pane.append(search,list,footer);wrap.append(side,pane);
+ pane.append(search,list,footer);
+ const column=node('div'),importButton=node('button','Импорт');
+ importButton.id='importZet';importButton.title='Импорт из ZET';importButton.onclick=openZet;
+ column.className='libraryFolders';column.append(side,importButton);wrap.append(column,pane);
  showDialog('Мои карты'+' · '+destination,wrap);
  const dialog=wrap.closest('dialog');search.focus();
  let seq=0,page=0,timer;
