@@ -257,6 +257,62 @@ fn font_license() -> &'static str {
     include_str!("../ui/OFL-License.txt")
 }
 
+#[tauri::command]
+fn export_method(
+    app: tauri::AppHandle,
+    title: String,
+    markdown: String,
+) -> Result<String, &'static str> {
+    let folder = app
+        .path()
+        .download_dir()
+        .map_err(|_| "Нет доступа к папке загрузок.")?;
+    write_method(&folder, &title, &markdown)
+}
+
+fn write_method(
+    folder: &std::path::Path,
+    title: &str,
+    markdown: &str,
+) -> Result<String, &'static str> {
+    use std::io::Write;
+    let name: String = title
+        .chars()
+        .filter(|c| c.is_alphanumeric() || " -_".contains(*c))
+        .take(48)
+        .collect();
+    let path = folder.join(format!(
+        "Astro-{}-{}.md",
+        name.trim(),
+        &uuid::Uuid::new_v4().to_string()[..8]
+    ));
+    let error = "Не удалось записать MD в папку загрузок.";
+    if markdown.len() > 1024 * 1024 {
+        return Err("Размер файла превышает 1 МБ.");
+    }
+    std::fs::create_dir_all(folder).map_err(|_| error)?;
+    let mut file = std::fs::File::create_new(&path).map_err(|_| error)?;
+    file.write_all(markdown.as_bytes()).map_err(|_| error)?;
+    Ok(path.display().to_string())
+}
+
+#[test]
+fn markdown_export() {
+    let folder = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let text = "## Работа\nСравни *У1 и *У10.";
+    let save = || std::path::PathBuf::from(write_method(&folder, "../Работа", text).unwrap());
+    let first = save();
+    let second = save();
+    assert_ne!(first, second);
+    for path in [first, second] {
+        assert_eq!(path.parent(), Some(folder.as_path()));
+        assert_eq!(path.extension().unwrap(), "md");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        std::fs::remove_file(path).unwrap();
+    }
+    std::fs::remove_dir(folder).unwrap();
+}
+
 fn main() {
     #[cfg(all(windows, target_arch = "x86_64"))]
     if portable::helper() {
@@ -282,6 +338,7 @@ fn main() {
             open_news,
             font_license,
             backup::export_profile,
+            export_method,
             backup::inspect_profile,
             backup::apply_profile,
             engine::orb_defaults,

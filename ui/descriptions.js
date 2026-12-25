@@ -2,9 +2,32 @@ export const names=['Солнце','Луна','Меркурий','Венера',
 export const signs='Овен Телец Близнецы Рак Лев Дева Весы Скорпион Стрелец Козерог Водолей Рыбы'.split(' ');
 export const angles=[0,60,90,120,180];
 export const aspects={0:'Соединение',60:'Секстиль',90:'Квадрат',120:'Трин',180:'Оппозиция'};
-export const titles=[names,angles.map(a=>aspects[a]),Array.from({length:12},(_,i)=>'Дом '+(i+1)),signs];
-export const sections=['Планеты','Аспекты','Дома','Знаки'];
-export const descriptions=[
+import {course} from './course-data.js';
+const houses=signs.map((_,i)=>'Дом '+(i+1));
+const inSign='Овне Тельце Близнецах Раке Льве Деве Весах Скорпионе Стрельце Козероге Водолее Рыбах'.split(' ');
+const inHouse=houses.map((_,i)=>'в '+(i+1)+'-м доме');
+const planets=names.slice(0,10);
+const pairs=planets.slice(0,7).flatMap((a,i)=>planets.slice(i+1).map(b=>a+' — '+b));
+export function pairText(text,angle){
+ // If a reader has replaced the structured text with free prose, show it as entered.
+ const parts=text.split(/(?=^(?:СОЕДИНЕНИЕ|ГАРМОНИЧНЫЕ АСПЕКТЫ|НАПРЯЖ[ЕЁ]ННЫЕ АСПЕКТЫ))/mu);
+ if(parts.length<3)return text;
+ const start=angle===0?'СОЕДИНЕНИЕ':angle===60||angle===120?'ГАРМОНИЧНЫЕ':'НАПРЯЖ';
+ return parts.find(s=>s.startsWith(start))?.trim()||text
+}
+const combinations=(a,b)=>a.flatMap(first=>b.map(second=>first+' '+second));
+export const titles=[names,angles.map(a=>aspects[a]),houses,signs,
+ ['Огонь','Земля','Воздух','Вода'],['Кардинальный','Фиксированный','Мутабельный'],
+ combinations(planets,inSign.map(s=>'в '+s)),combinations(planets,inHouse),
+ combinations(houses.map((_,i)=>'Управитель '+(i+1)+'-го дома'),inHouse),pairs,
+ inSign.map(s=>'Куспид в '+s),houses.map((_,i)=>'Управитель '+(i+1)+'-го дома'),
+ ['Взаимная рецепция','Ретроградность','Орбис','Чтение целевого дома','Казими и сожжение','Планета в шахте'],
+ ['Большой трин','Бисекстиль','Творческий треугольник','Тау-квадрат','Большой крест','Парус','Повозка / Конверт','Трапеция'],
+ ['Чаша','Связка','Корзина','Праща','Качели','Брызги']];
+export const sections=['Планеты','Аспекты','Дома','Знаки','Стихии','Кресты','Планеты в знаках','Планеты в домах',
+ 'Управители домов в домах','Аспекты планет','Куспиды в знаках','Управители домов','Понятия','Конфигурации','Фигуры Джонса'];
+// Keep old defaults only for detecting untouched entries in saved profiles.
+const legacy=[
 [
 'Солнце связывают с личной волей, самоопределением и стремлением проявить себя. Дом Солнца указывает на сферу, где человеку важно действовать от своего имени.',
 'Луна описывает привычные эмоциональные реакции и потребность в безопасности. Её положение связывают с домом, заботой и повседневным ритмом.',
@@ -55,3 +78,14 @@ export const descriptions=[
 'Фиксированный воздух. Водолей подчёркивает независимость мышления, коллективные интересы и новые идеи.',
 'Мутабельная вода. Рыбы связаны с воображением, сочувствием и восприимчивостью к настроению окружающих.'
 ]];
+export const descriptions=[[...course.planets,...legacy[0].slice(14)],course.aspects,course.houses,course.signs,
+ course.elements,course.crosses,course.planetSigns,course.planetHouses,course.rulerHouses,course.pairs,
+ course.cusps,course.questions,course.concepts,course.configs,course.figures];
+export function upgradeDescriptions(data){
+ if(data.courseVersion)return;
+ data.descriptions=descriptions.map((group,i)=>group.map((value,j)=>{
+   const saved=data.descriptions[i]?.[j];
+   return saved===undefined||saved===legacy[i]?.[j]?value:saved
+ }));
+ data.courseVersion=1
+}

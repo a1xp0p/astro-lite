@@ -207,7 +207,7 @@ async function run(kind,args){
  if(kind==='forecast'&&(!args.from||!args.to||args.to>'2040-12-30'||args.from>args.to))throw Error('Укажите период по 30.12.2040 включительно.');
  cancelled=false;lock(true);
  Object.assign(profile,args);dirty=true;await store();
- const ctx={ai:prefs.ai,tools:prefs.tools,input,house,rules:rulesFor(prefs),status:notify,call:async(name,params)=>{
+ const ctx={ai:prefs.ai,tools:prefs.tools,descriptions:prefs.descriptions,input,house,rules:rulesFor(prefs),status:notify,call:async(name,params)=>{
  if(cancelled)throw Error('Остановлено');
  const result=await invoke(name,params);
  if(cancelled)throw Error('Остановлено');

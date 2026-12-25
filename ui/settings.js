@@ -1,7 +1,7 @@
 import {defaultSignColors,defaultAspectColors} from './wheel.js';
 import {backupPage} from './backup.js';
 import {checkUpdates} from './updates.js';
-import {names,angles,aspects,titles,sections,descriptions} from './descriptions.js';
+import {names,angles,aspects,titles,sections,descriptions,upgradeDescriptions} from './descriptions.js';
 const {invoke}=window.__TAURI__.core;
 const $=id=>document.getElementById(id);
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
@@ -9,18 +9,18 @@ function button(label,fn,cls=''){const b=el('button',label,cls);b.type='button';
 export const systems={placidus:'Плацидус',koch:'Кох',equal:'Равнодомная',whole:'Целый знак'};
 const [orbDefaults,planetDefaults]=await invoke('orb_defaults');
 const oldOrbDefaults=[orbDefaults[0],orbDefaults[1],orbDefaults[1],orbDefaults[3]];
-import {emptyCatalog,kinds} from './tool-catalog.js';
+import {loadCatalog,kinds} from './tool-catalog.js';
 import {directoryAI} from './tool-editor.js';
 import {config,connection,validateAI} from './ai-settings.js';
-const defaults={ai:config,tools:emptyCatalog(),
+const defaults={ai:config,tools:loadCatalog(),
  version:4,linkDirections:true,cities:{},system:'placidus',origin:'asc',
  synastryAries:true,chartData:{chains:true,speed:true,speedUnit:'degrees',dignities:true},
  rules:{visible:names.map((_,i)=>i!==11),enabled:names.map((_,i)=>i<10),receptions:true,common:orbDefaults.map(()=>angles.map(()=>0)),orbs:planetDefaults},
  look:{inner:200,outer:360,planet:30,double:26,degree:14,sign:100,house:15,line:1,signColors:defaultSignColors,aspectColors:defaultAspectColors,colors:['#f7d4d6','#cbe8bc','#fbf7c6','#ddf6fd']},
- descriptions
+ descriptions,courseVersion:1
 };
 export let prefs=structuredClone(defaults);
-let draft,section,callback;
+let draft,section,callback,currentChart,leaveTools;
 const sizes=[['inner','Радиус круга аспектов',150,205],['outer','Внешний радиус зодиака',345,360],['planet','Планеты натала',18,38],['double','Планеты двойной карты',16,32],['degree','Градусы планет',10,20],['house','Номера домов',10,20],['sign','Символы знаков',60,120],['line','Толщина линий аспектов',0.5,3]];
 function validate(d){
  if(!d||d.version!==4||!Object.hasOwn(systems,d.system)||!['asc','aries'].includes(d.origin))throw Error('Проверьте параметры карты.');
@@ -70,11 +70,12 @@ function normalizePreferences(data){
    }
    extendRules(data.rules);
    extendBodies(data.descriptions[0],descriptions[0]);
+   upgradeDescriptions(data);
    data.look.signColors??=[...defaultSignColors];
    data.look.aspectColors??=[...defaultAspectColors];
    data.synastryAries??=true;
    data.chartData={...defaults.chartData,...data.chartData};
-   data.ai={...config,...data.ai};data.tools=emptyCatalog(data.tools);
+   data.ai={...config,...data.ai};data.tools=loadCatalog(data.tools);
    delete data.overrides;
    validate(data);return data
 }
@@ -104,6 +105,18 @@ function directory(box,index){
  const search=el('input'),grid=el('div','','directory-list'),card=el('div','','card');
  search.type='search';search.placeholder='Поиск по названию или описанию';
  const values=draft.descriptions[index];
+ const filters=el('div','','pair'),first=el('select'),second=el('select');
+ filters.append(search);
+ if([6,7,8].includes(index)){
+   const rulers=index===8;
+   first.add(new Option(rulers?'Все управители':'Все планеты',''));
+   first.setAttribute('aria-label',rulers?'Управитель дома':'Планета');
+   (rulers?titles[11]:names.slice(0,10)).forEach((label,i)=>first.add(new Option(label,i)));
+   second.add(new Option(index===6?'Все знаки':'Все дома',''));
+   second.setAttribute('aria-label',index===6?'Знак':'Дом положения');
+   titles[index===6?3:2].forEach((label,i)=>second.add(new Option(label,i)));
+   first.onchange=second.onchange=draw;filters.append(first,second)
+ }
  function edit(i){
    for(const b of grid.querySelectorAll('button'))b.classList.toggle('on',+b.dataset.id===i);
    const area=el('textarea');area.value=values[i];area.maxLength=12000;area.setAttribute('aria-label','Описание');
@@ -115,13 +128,14 @@ function directory(box,index){
    grid.replaceChildren();card.replaceChildren();
    const q=search.value.toLowerCase().trim();
    titles[index].forEach((name,i)=>{
+     if(first.value!==''&&Math.floor(i/12)!==+first.value||second.value!==''&&i%12!==+second.value)return;
      if(!(name+' '+values[i]).toLowerCase().includes(q))return;
      const b=button('',()=>edit(i));b.dataset.id=i;b.append(el('small',String(i+1).padStart(3,'0')),el('span',name));grid.append(b)
    });
    if(grid.firstChild)edit(+grid.firstChild.dataset.id);else grid.append(el('p','Нет совпадений'))
  }
  search.oninput=draw;draw();
- const pair=el('div','','catalog');pair.append(grid,card);box.append(search,pair)
+ const pair=el('div','','catalog');pair.append(grid,card);box.append(filters,pair)
 }
 function checkCity(row){
  const [city,country,area,z,lat,lon,...extra]=row.split('|');
@@ -249,18 +263,21 @@ function feedback(box){
  box.append(form)
 }
 let profileGuard;
-const groups=['Карты','Тела','Орбисы','Внешний вид',...sections,'Атлас','Настройки ИИ','Инструменты ИИ','Данные карты','Перенос профиля'];
+// Existing settings IDs 8–12 are reserved for non-directory pages.
+const groups=['Карты','Тела','Орбисы','Внешний вид',...sections.slice(0,4),'Атлас','Настройки ИИ','Инструменты ИИ','Данные карты','Перенос профиля',...sections.slice(4)];
+const directoryIndex=id=>id>=13?id-9:id-4;
 function toggle(object,key,title){
  const label=el('label','','toggle');label.append(input(object,key,'checkbox',title),title);return label
 }
 function render(i,kind){
+ leaveTools=null;
  section=i;$('defaultPrefs').hidden=i===10||i===12;$('prefError').textContent='';
  const box=$('page');box.replaceChildren();box.scrollTop=0;
  for(const b of $('tree').querySelectorAll('button'))b.classList.toggle('on',b.dataset.id===String(i)&&(i!==10||kind===b.dataset.kind));
  const selected=$('tree').querySelector('button.on');
  if(selected?.closest('details'))selected.closest('details').open=true;
  selected?.scrollIntoView({block:'nearest'});
- box.append(el('small',i===10?'Настройки  /  Инструменты ИИ':i<4||i===11?'Настройки  /  Карты':i>=8?'Настройки':'Настройки  /  Справочники'),el('h2',i===10?kinds[kind]:groups[i]));
+ box.append(el('small',i===10?'Настройки  /  Инструменты ИИ':i<4||i===11?'Настройки  /  Карты':i>=8&&i<=12?'Настройки':'Настройки  /  Справочники'),el('h2',i===10?kinds[kind]:groups[i]));
  const r=draft.rules,l=draft.look;
  if(i===0){
    box.append(field('Система домов',select(draft,'system',systems),'Применяется при построении и открытии карт.'),
@@ -309,8 +326,11 @@ function render(i,kind){
  },data=>validateAI(normalizePreferences(data)));
  else if(i===8)atlas(box);
  else if(i===9)connection(box,draft.ai);
- else if(i===10)directoryAI(box,draft.tools,kind);
- else directory(box,i-4)
+ else if(i===10)leaveTools=directoryAI(box,draft.tools,kind,()=>{
+   const chart=currentChart?.();
+   return chart&&{...chart,descriptions:draft.descriptions}
+ });
+ else directory(box,directoryIndex(i))
 }
 function close(){
  $('preferences').hidden=true;$('workspace').hidden=false;
@@ -321,7 +341,8 @@ let prefsTouched=false;
 export function editingSettings(){
  return !$('preferences').hidden && (prefsTouched || $('savePrefs').disabled || JSON.stringify(draft)!==JSON.stringify(prefs))
 }
-export function setupSettings(apply,guard){
+export function setupSettings(apply,guard,getChart){
+ currentChart=getChart;
  profileGuard=guard;
  $('page').addEventListener('input',()=>{prefsTouched=true});
  callback=apply;
@@ -330,7 +351,8 @@ export function setupSettings(apply,guard){
    const group=el('details');group.open=true;group.append(el('summary',title));tree.append(group);return group
  }
  function entry(parent,id,title=groups[id],kind){
-   const b=button(title,()=>render(id,kind));b.dataset.id=id;
+   const go=()=>render(id,kind);
+   const b=button(title,()=>leaveTools?leaveTools(go):go());b.dataset.id=id;
    if(kind)b.dataset.kind=kind;
    parent.append(b)
  }
@@ -338,7 +360,7 @@ export function setupSettings(apply,guard){
  entry(cards,0,'Основные');
  for(const id of [11,1,2,3])entry(cards,id);
  const dirs=branch('Справочники');
- for(const id of [4,5,6,7])entry(dirs,id);
+ sections.forEach((_,i)=>entry(dirs,i<4?i+4:i+9));
  entry(tree,8);entry(tree,9);
  const tools=branch('Инструменты ИИ');
  for(const [kind,title] of Object.entries(kinds))entry(tools,10,title,kind);
@@ -366,7 +388,9 @@ export function setupSettings(apply,guard){
    if(section===3)draft.look=def.look;
    if(section===8)draft.cities={};
    if(section===9)draft.ai=def.ai;
-   if(section>=4&&section<8)draft.descriptions[section-4]=def.descriptions[section-4];
+   if(section>=13||section>=4&&section<8){
+     const i=directoryIndex(section);draft.descriptions[i]=def.descriptions[i]
+   }
    render(section);$('prefError').textContent='Раздел восстановлен. Для применения нажмите «Записать и закрыть».'
  };
  $('savePrefs').onclick=async()=>{

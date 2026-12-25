@@ -79,7 +79,7 @@ function paintElements(wheel,svg,planets,asc,visible,sectors){
  const text=(x,y,s,size,font='Arial,sans-serif')=>svg(g,'text',{
    x:round(x),y,'font-size':round(size),'font-family':font,fill:'#091837'
  },s);
- ['Ог','Зм','Вз','Вд'].forEach((s,i)=>text(15,758+20*i,s,14));
+ ['Ог','Зм','Вз','Вд'].forEach((s,i)=>text(15,758+20*i,s,14).dataset.key='7-'+i);
  let left=32;
  ['Крд','Фкс','Мтб'].forEach((title,c)=>{
    const width=120*widths[c]/total;
@@ -97,7 +97,7 @@ function paintElements(wheel,svg,planets,asc,visible,sectors){
        x+=span;
      }
    });
-   text(left+width/2,838,title,Math.min(13,width/2.2));
+   text(left+width/2,838,title,Math.min(13,width/2.2)).dataset.key='8-'+c;
    left+=width;
  });
 }

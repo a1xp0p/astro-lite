@@ -150,7 +150,7 @@ $('sendAI').onclick=async()=>{
  };
  c.draft='';render();
  try{
- const reply=await answer({ai,catalog:prefs.tools,mode:x.mode,history,chats:c.chats,question,data:{x,m,house,rules},manual:method.value,send,status,check,call,life});
+ const reply=await answer({ai,catalog:prefs.tools,mode:x.mode,history,chats:c.chats,question,data:{x,m,house,rules,descriptions:prefs.descriptions},manual:method.value,send,status,check,call,life});
  history.push({...reply,question,date,mode,model:ai.model});
  if(c===current)$('modelNotice').textContent='';
  if(c.index>=0)c.chats.splice(c.index,1);

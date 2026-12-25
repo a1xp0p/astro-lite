@@ -1,9 +1,12 @@
+import {natalMethods} from './course-methods.js';
+import {synastryMethods} from './synastry-methods.js';
 export const kinds={builtin:'Встроенные',natal:'Натал',synastry:'Синастрия',transit:'Транзит',direction:'Дирекция',solar:'Соляр',rectification:'Ректификация',forecast:'Прогноз'};
 // Built-in data providers are fixed by the application, never loaded from settings.
 export const builtins=Object.freeze([
  {id:'get_chart',title:'Таблицы карты',hint:'При каждом вопросе по открытой карте.',algorithm:'Передаёт рассчитанные положения планет, дома, аспекты, рецепции, стихии и кресты. Для двойной карты учитывает оба круга.'},
  {id:'search_methods',title:'Поиск методик',hint:'Вопросы в чате.',algorithm:'Показывает модели названия, назначение и ключевые слова включённых методик из пяти разделов карт.'},
  {id:'read_method',title:'Чтение методики',hint:'После выбора методики моделью.',algorithm:'Передаёт полную инструкцию выбранной методики.'},
+ {id:'interpretations',title:'Трактовки из справочников',hint:'Для разбора положений и управителей открытой карты.',algorithm:'Подбирает актуальные записи справочников по кодам карты. Для управителя учитывает знак, дом планеты и положение управителя дома в доме.'},
  {id:'search_dialogs',title:'Поиск по диалогам',hint:'Когда по теме вопроса нужны прежние обсуждения.',algorithm:'Ищет фрагменты только в диалогах открытого натива. Лимит задаётся в настройках ИИ.'},
  {id:'chart_details',title:'Управители, достоинства, цепочки и конфигурации',hint:'Для подробного разбора карты.',algorithm:'Рассчитывает связи по обителям, достоинства и конфигурации по аспектам одного круга.'},
  {id:'calculate_chart',title:'Дополнительная карта',hint:'Когда для ответа нужен другой расчёт.',algorithm:'Строит натал, транзит, дирекцию или соляр для открытого натива без изменения карты на экране.'},
@@ -29,6 +32,24 @@ export function emptyCatalog(saved={}){
  }))
 }
 const normalize=s=>s.toLowerCase().replaceAll('ё','е').trim().replace(/\s+/g,' ');
+export function loadCatalog(saved){
+ const catalog=emptyCatalog(saved);
+ const ids=new Set(Object.values(catalog).flatMap(g=>g.items.map(m=>m.id)));
+ for(const [section,methods] of [['natal',natalMethods],['synastry',synastryMethods]]){
+   const group=catalog[section];
+   group.courseVersion=saved?.[section]?.courseVersion||1;
+   if(saved?.[section]?.courseVersion)continue;
+   const taken=new Set(group.items.map(m=>normalize(m.title)));
+   group.items=[...group.items];
+   for(const method of methods){
+     if(ids.has(method.id))continue;
+     let title=method.title;
+     for(let n=1;taken.has(normalize(title));n++)title=method.title+' · Курс '+n;
+     group.items.push({...method,title});taken.add(normalize(title));ids.add(method.id)
+   }
+ }
+ return catalog
+}
 export function validateItem(item,others){
  for(const [key,label] of [['title','Название'],['hint','Когда применять'],['algorithm','Инструкция для ИИ']]){
    if(!item[key]?.trim())throw Error('Заполните поле «'+label+'».')

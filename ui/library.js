@@ -125,7 +125,7 @@ export async function library({destination,modes,choose,openRecord,showDialog,op
          const actions=node('div');actions.className='recordActions';
          if(tree){
            tree.draggable(group,file);
-           const move=node('button','Переместить');
+           const move=node('button','Перенести');
            move.onclick=()=>tree.move(file);actions.append(move);
            const path=tree.path(file);
            if(path){const folder=node('small',path);folder.className='recordPath';group.prepend(folder)}

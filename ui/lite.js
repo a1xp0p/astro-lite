@@ -2,8 +2,9 @@ import './layout.js';
 import {setupUpdates} from './updates.js';
 import {setupLife,editingLife} from './profile.js';
 const $=id=>document.getElementById(id),{invoke}=window.__TAURI__.core;
-import {names,signs,aspects,angles} from './descriptions.js';
+import {names,signs,aspects} from './descriptions.js';
 import {dignity} from './dignities.js';
+import {chartDescription} from './chart-descriptions.js';
 import {showChains} from './chains.js';
 import {prefs,readPrefs,setupSettings,editingSettings} from './settings.js';
 const aspectIcon={0:'☌',60:'⚹',90:'□',120:'△',180:'☍'};
@@ -552,23 +553,28 @@ function rows(){
 function select(key){
  if(!result)return;
  showPanel($('dataTab'));
- const [k,i]=key.split('-').map(Number);if(k!==6&&k!==tab){tab=k;rows()}
+ const [k,i]=key.split('-').map(Number);if(k<6&&k!==tab){tab=k;rows()}
  wheel.querySelector('.active')?.classList.remove('active');
  wheel.querySelector('[data-key="'+key+'"]')?.classList.add('active');
  $('rows').querySelector('.on')?.classList.remove('on');
- const desc=prefs.descriptions;
- let title,body;
- if(k===6){
-   title=signs[i];body=desc[3][i]
- }else{
+ const blocks=chartDescription(k,i,result,prefs.descriptions,houseOf);
+ if(k<6){
    const row=$('rows').querySelector('[data-index="'+i+'"]');
-   row?.classList.add('on');
-   title=details(i)[3];
-   if(k===2)body=desc[1][angles.indexOf(result.aspects[i][2])];
-   else if(k===3)body=result.receptions[i].map(j=>desc[0][j]).join('\n\n');
-   else body=desc[k===1||k===5?2:0][i]
+   row?.classList.add('on')
  }
- $('info').replaceChildren(element('strong',title),element('p',body));$('info').scrollTop=0;
+ const info=$('info');
+ info.replaceChildren(element('small','Описание'),element('strong',k<6?details(i)[3]:blocks[0]?.label||''));
+ if(!blocks.length)info.append(element('p','Описание не заполнено.'));
+ blocks.forEach(({label,value},index)=>{
+   if(!index){info.append(element('p',value));return}
+   const section=element('details','');
+   section.append(element('summary',label),element('p',value));
+   section.ontoggle=()=>{
+     if(section.open&&section.isConnected)info.scrollTop+=section.getBoundingClientRect().top-info.getBoundingClientRect().top-4
+   };
+   info.append(section)
+ });
+ info.scrollTop=0;
  $('rows').querySelector('.on')?.scrollIntoView({block:'nearest'})
 }
 tabs.forEach((b,i)=>b.onclick=()=>{if(result){tab=i;rows()}});
@@ -599,7 +605,7 @@ setupSettings(()=>{
  if(editingChat()||editingLife())throw Error('Сначала завершите работу с диалогом ИИ и событиями.');
  if(restore&&chartEdited())throw Error('Сначала сохраните изменения карты или отмените их.');
  if(restore&&[...document.querySelectorAll('.feedbackForm input,.feedbackForm textarea')].some(e=>e.value.trim()))throw Error('В обратной связи остался черновик. Отправьте или очистите его.')
-});
+},()=>record&&result?{map:result,mode:record.mode,house:houseOf,summary:$('summary').textContent}:null);
 try{await readPrefs();reset()}catch(e){reset();$('region').textContent=String(e)}
 setupUpdates((run,notify)=>{
  if(editingSettings())return notify('Сначала запишите изменения в настройках или отмените их.');

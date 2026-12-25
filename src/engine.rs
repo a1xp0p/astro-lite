@@ -7,6 +7,15 @@ const LILITH: usize = 13;
 const VERTEX: usize = 14;
 const ANTIVERTEX: usize = 15;
 type Positions = [(f64, f64); BODIES];
+type Aspects = Vec<(usize, usize, i32, f64, bool)>;
+type Receptions = Vec<(usize, usize)>;
+
+#[derive(Serialize)]
+struct Synastry {
+    partner_aspects: Aspects,
+    first_receptions: Receptions,
+    second_receptions: Receptions,
+}
 
 #[derive(Deserialize, Serialize, Clone)]
 pub struct Input {
@@ -25,7 +34,11 @@ pub struct Map {
     pub houses: [f64; 12],
     pub asc: f64,
     pub planets: Positions,
-    pub aspects: Vec<(usize, usize, i32, f64, bool)>,
+    pub aspects: Aspects,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    natal_aspects: Option<Aspects>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    synastry: Option<Synastry>,
     pub receptions: Vec<(usize, usize)>,
     pub outer: Option<Outer>,
 }
@@ -586,6 +599,8 @@ fn natal(a: &Atlas, x: &Input, rules: &Rules) -> Result<Map> {
         asc,
         planets,
         aspects,
+        natal_aspects: None,
+        synastry: None,
         receptions,
         outer: None,
     })
@@ -616,7 +631,7 @@ pub fn configured_chart(
     {
         return Err("Орбис должен быть от 0 до 15°.");
     }
-    let m = natal(a, x, rules)?;
+    let mut m = natal(a, x, rules)?;
     if mode == Mode::Natal {
         return Ok(m);
     }
@@ -659,7 +674,15 @@ pub fn configured_chart(
         {
             return Err("Для синастрии укажите двух разных людей.");
         }
-        outer_ring(natal(a, &target, rules)?)
+        let mut partner = natal(a, &target, rules)?;
+        if mode == Mode::Synastry {
+            m.synastry = Some(Synastry {
+                partner_aspects: std::mem::take(&mut partner.aspects),
+                first_receptions: std::mem::take(&mut m.receptions),
+                second_receptions: std::mem::take(&mut partner.receptions),
+            });
+        }
+        outer_ring(partner)
     };
     Ok(combine(m, outer, mode, rules))
 }
@@ -675,7 +698,7 @@ fn outer_ring(other: Map) -> Outer {
 
 fn combine(mut m: Map, outer: Outer, mode: Mode, rules: &Rules) -> Map {
     m.receptions.clear();
-    m.aspects.clear();
+    m.natal_aspects = Some(std::mem::take(&mut m.aspects));
     // В транзитах и дирекциях внутреннее кольцо неподвижно.
     let mode_index = match mode {
         Mode::Transit => 1,
@@ -951,6 +974,17 @@ mod tests {
             let mut reference = Rules::default();
             reference.common[2] = [2.; 5];
             let m = configured_chart(&a, &x, mode, Some(&y), &reference).unwrap();
+            let birth = configured_chart(&a, &x, Mode::Natal, None, &reference).unwrap();
+            assert_eq!(m.natal_aspects.as_ref(), Some(&birth.aspects));
+            if mode == Mode::Synastry {
+                let partner = configured_chart(&a, &y, Mode::Natal, None, &reference).unwrap();
+                let pair = m.synastry.as_ref().unwrap();
+                assert_eq!(pair.partner_aspects, partner.aspects);
+                assert_eq!(pair.first_receptions, birth.receptions);
+                assert_eq!(pair.second_receptions, partner.receptions);
+            } else {
+                assert!(m.synastry.is_none());
+            }
             let outer = m.outer.as_ref().unwrap();
             assert_eq!(m.aspects.len(), count);
             assert!(

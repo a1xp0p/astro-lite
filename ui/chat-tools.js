@@ -2,11 +2,51 @@ import {names,signs,aspects} from './descriptions.js';
 import {dignity,rulers} from './dignities.js';
 import {elementGrid} from './wheel.js';
 import {terms,kinds} from './tool-catalog.js';
+import {withChartData,resolveSymbols,references} from './method-symbols.js';
 
 const modes=['natal','synastry','transit','direction','solar'];
 const round=x=>+x.toFixed(6);
 const position=d=>({sign:signs[Math.floor(d/30)%12],longitude:round(d),degreeInSign:round(d%30)});
 const visible=(r,i)=>r.visible[i]||r.enabled[i];
+
+// Keep the two natal tables separate from the directed contacts ① → ②.
+function relationshipData(m,rules){
+ const {partner_aspects:second,first_receptions,second_receptions}=m.synastry;
+ const first=m.natal_aspects;
+ const natal=(ring,edges,receptions)=>({
+   aspects:edges.map(([a,b,k,o])=>[names[a],names[b],k,round(o)]),
+   receptions:rules.receptions?receptions.map(([a,b])=>[names[a],names[b]]):undefined,
+   houseRulers:ring.houses.map(lon=>rulers(lon).map(i=>names[i])),
+   sunDispositors:rulers(ring.planets[0][0]).map(i=>names[i]),
+   dignities:ring.planets.slice(0,10).flatMap(([d],i)=>visible(rules,i)&&dignity(i,d)?[[names[i],dignity(i,d)]]:[])
+ });
+ const sharedPairs=[];
+ for(const [a,b,k] of first){
+   if(a>=10||b>=10)continue;
+   const match=second.find(([i,j])=>i===a&&j===b||j===a&&i===b);
+   if(match)sharedPairs.push([names[a],names[b],k,match[2]])
+ }
+ // Two contacts with the same partner planet complete a natal aspect.
+ const triangles=[];
+ const contacts=new Map(m.aspects.map(([a,b,k])=>[a*names.length+b,k]));
+ for(const [side,edges] of [[1,first],[2,second]]){
+   for(const [a,b,k] of edges){
+     if(a>=10||b>=10)continue;
+     for(let c=0;c<10;c++){
+       const cross=i=>contacts.get(side===1?i*names.length+c:c*names.length+i);
+       const x=cross(a),y=cross(b);
+       if(x!==undefined&&y!==undefined)triangles.push([side,names[a],names[b],k,names[c],x,y])
+     }
+   }
+ }
+ const ascReceptions=[];
+ for(const i of rulers(m.houses[0]))for(const j of rulers(m.outer.houses[0])){
+   if(i!==j&&rulers(m.planets[i][0]).includes(j)&&rulers(m.outer.planets[j][0]).includes(i))
+     ascReceptions.push([names[i],names[j]])
+ }
+ return {first:natal(m,first,first_receptions),second:natal(m.outer,second,second_receptions),
+   sharedPairs,triangles,ascReceptions}
+}
 export function chartJSON(x,m,house,rules){
  function ring(r){
    return {bodies:r.planets.flatMap(([lon,v],i)=>visible(rules,i)?[{
@@ -17,6 +57,7 @@ export function chartJSON(x,m,house,rules){
  return {type:x.mode,system:x.input.system,units:'degrees',
    event:x.second&&x.mode!=='synastry'?{date:x.second.date,utcOffsetSeconds:m.outer.offset,arc:m.outer.arc??undefined}:undefined,
    natal:ring(m),outer:m.outer?ring(m.outer):undefined,
+   synastry:x.mode==='synastry'&&m.synastry?relationshipData(m,rules):undefined,
    aspects:m.aspects.map(([i,j,k,o,a])=>[names[i],names[j],aspects[k],k,round(o),a?'сходящийся':'расходящийся']),
    receptions:rules.receptions?m.receptions?.map(([i,j])=>[names[i],names[j]]):undefined,
    elements:elementGrid(m.planets,m.asc,rules.visible,names)}
@@ -45,10 +86,11 @@ function details(chart,rules,side){
  const ring=side==='outer'?chart.outer:chart;
  if(!ring)throw Error('Нет второго круга');
  const labels=d=>rulers(d).map(i=>names[i]);
+ const natalEdges=side==='outer'?chart.synastry?.partner_aspects:chart.natal_aspects??chart.aspects;
  return {side,houseRulers:ring.houses?.map(labels),
    bodies:ring.planets.flatMap(([d],i)=>visible(rules,i)?[{name:names[i],dignity:dignity(i,d),dispositors:labels(d)}]:[]),
-   configurations:chart.outer?undefined:figures(chart.aspects),
-   note:chart.outer?'Аспекты межкартные. Для конфигураций натала запроси отдельный natal.':undefined}
+   configurations:natalEdges?figures(natalEdges):undefined,
+   note:chart.outer?'Конфигурации относятся только к выбранному кругу.':undefined}
 }
 
 const ignored=new Set(terms('обсуждали говорили раньше ранее диалог диалоги переписка вспомни напомни разговор вопрос ответ карта натальной натал расскажи тема темы данные пожалуйста подробно подробнее уточни объясни думаешь скажи стоит нужно можно какие какой перспективы насчет меня меняется будет есть году этом этом мои прогноз период ждать ожидать посмотреть покажи разбери влияет влияние значит означает положение планеты планета'));
@@ -101,6 +143,7 @@ function schema(name,description,properties){
 const tools=[
  schema('search_methods','Поиск методик по теме. Пустой query показывает полный список раздела. Смещение offset с нуля.',{section,query:str('Тема или синонимы'),offset:{type:'integer'}}),
  schema('read_method','Прочитать полную методику по коду из поиска. Можно выбирать несколько.',{id:str('Код методики')}),
+ schema('interpretations','Получить положения и трактовки из справочников Lite для открытой карты. Запрашивай несколько связанных кодов вместе.',{codes:str('Например: *У1 *Д5 *Марс *Овен *А90. У — управитель, Д — дом, А — угол аспекта. Без суффикса натал, *Марс*Т транзит, *У1*С партнёр, *У1*Д дирекция, *У1*СОЛ соляр.')}),
  schema('search_dialogs','Найти связанные с вопросом фрагменты всех диалогов этого натива. Только при необходимости.',{query:str('Тема вопроса')}),
  schema('chart_details','Управители домов, достоинства, рёбра цепочек диспозиций и конфигурации открытой карты.',{side:one('natal','outer')}),
  schema('calculate_chart','Карта натива с деталями. Для natal передай пустую строку, для solar год YYYY, для transit/direction дату и время UTC YYYY-MM-DDTHH:mm.',{kind:one('natal','transit','direction','solar'),date:str('Дата для выбранного типа')}),
@@ -132,13 +175,27 @@ export function toolkit({catalog,mode,question,manual,ai,chats=[],history=[],dat
    if(t.name==='life_data')return ai.allowLife&&!!life;
    return true
  });
- const method=m=>({title:m.title,section:m.section,scope:catalog[m.section].description,when:m.hint,instructions:m.algorithm});
+ const expand=text=>withChartData(text,data.m,data.house,mode,data.descriptions);
+ const method=item=>({title:item.title,section:item.section,scope:catalog[item.section].description,when:item.hint,
+   instructions:expand(item.algorithm)});
+ const included=new Set(pinned.flatMap(item=>references(item.algorithm).map(r=>r.code)));
+ const requested=references(question).filter(r=>r.entry&&!included.has(r.code)).map(r=>r.code);
  const sections=modes.filter(s=>options.some(m=>m.section===s)).map(s=>({section:s,name:kinds[s],when:catalog[s].description}));
  const {x,m,house,rules}=data;
+ // Without tool calls the model cannot ask for missing entries during a general reading.
+ if(ai.useTools===false&&!requested.length&&!included.size){
+   for(let i=0;i<12;i++)requested.push('*У'+(i+1));
+   names.slice(0,10).forEach((name,i)=>{if(visible(rules,i))requested.push('*'+name)})
+ }
  let daysLeft=732;
  async function run(name,args){
    validate(available.find(t=>t.name===name),args);
    check();
+   if(name==='interpretations'){
+     const rows=resolveSymbols(args.codes,m,house,mode,data.descriptions);
+     if(!rows.length)throw Error('Укажи коды, например *У1 *Марс.');
+     return rows
+   }
    if(name==='search_methods'){
      const words=terms(args.query);
      const ranked=options.filter(o=>args.section==='all'||o.section===args.section).map(o=>{
@@ -187,5 +244,5 @@ export function toolkit({catalog,mode,question,manual,ai,chats=[],history=[],dat
    }
    return {kind:args.kind,total:hits.length,closest:hits.sort((a,b)=>a.orb-b.orb).slice(0,40)}
  }
- return {available,picked,sections,pinned:pinned.map(method),run}
+ return {available,picked,sections,pinned:pinned.map(method),requested:expand(requested.join(' ')),run}
 }
