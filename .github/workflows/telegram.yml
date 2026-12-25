@@ -1,0 +1,87 @@
+name: Telegram
+run-name: Telegram ${{ github.event.release.tag_name || inputs.tag }}
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Тег последнего стабильного релиза
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: telegram-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+jobs:
+  announce:
+    if: >-
+      github.repository == 'a1xp0p/astro-lite' &&
+      ((github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Publish stable release news
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        shell: python
+        run: |
+          import base64, html, json, os, re, sys, urllib.request
+          from urllib.error import HTTPError, URLError
+
+          tag = os.environ["TAG"]
+          if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+              sys.exit("Invalid version tag")
+          if os.environ["GITHUB_RUN_ATTEMPT"] != "1":
+              sys.exit("Check the channel before starting a new manual run")
+          repo = "a1xp0p/astro-lite"
+          def github(path):
+              req = urllib.request.Request("https://api.github.com/repos/" + repo + path,
+                  headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"]})
+              with urllib.request.urlopen(req, timeout=20) as res:
+                  return json.load(res)
+
+          release = github("/releases/latest")
+          if release["tag_name"] != tag or release["draft"] or release["prerelease"]:
+              sys.exit("Only the latest stable release can be announced")
+          runs = github("/actions/workflows/telegram.yml/runs?status=success&per_page=100")
+          if any(r["display_title"] == "Telegram " + tag for r in runs["workflow_runs"]):
+              sys.exit("This release has already been announced")
+          try:
+              item = github(f"/contents/news/{tag}.txt?ref=main")
+              text = base64.b64decode(item["content"]).decode().strip()
+          except HTTPError as exc:
+              if exc.code != 404:
+                  raise
+              notes = (release["body"] or "").split("### Установка")[0].strip()
+              text = f"🪐 Astro Lite {tag[1:]}\n\n" + notes
+          title, _, body = text.partition("\n")
+          if tag[1:] not in title or not body.strip() or len(text) > 3700:
+              sys.exit("Check release news title and length")
+          url = f"https://github.com/{repo}/releases/tag/{tag}"
+          message = (f"<b>{html.escape(title)}</b>\n\n{html.escape(body.strip())}\n\n"
+                     f'<a href="{url}">Скачать Astro Lite {tag[1:]}</a>')
+          token = os.environ["BOT_TOKEN"].strip()
+          if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
+              sys.exit("Check TELEGRAM_BOT_TOKEN")
+          channel = "@astrolite_news"
+          payload = {"chat_id": channel, "text": message, "parse_mode": "HTML",
+                     "link_preview_options": {"is_disabled": True}}
+          try:
+              req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage",
+                  data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+              with urllib.request.urlopen(req, timeout=30) as res:
+                  result = json.load(res)["result"]
+          except HTTPError as exc:
+              sys.exit(f"Telegram HTTP {exc.code}. Check bot token and channel posting permissions")
+          except Exception:
+              sys.exit("Telegram result unknown. Check the channel before retrying")
+          link = f"https://t.me/astrolite_news/{result['message_id']}"
+          print(link)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print(link, file=summary)
