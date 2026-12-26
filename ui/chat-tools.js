@@ -244,5 +244,6 @@ export function toolkit({catalog,mode,question,manual,ai,chats=[],history=[],dat
    }
    return {kind:args.kind,total:hits.length,closest:hits.sort((a,b)=>a.orb-b.orb).slice(0,40)}
  }
- return {available,picked,sections,pinned:pinned.map(method),requested:expand(requested.join(' ')),run}
+ const followUp=follow.test(question.trim())&&history.some(t=>!follow.test(t.question.trim()))&&available.some(t=>t.name==='search_dialogs');
+ return {available,picked,sections,pinned:pinned.map(method),requested:expand(requested.join(' ')),followUp,run}
 }

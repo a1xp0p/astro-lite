@@ -91,8 +91,73 @@ test('Loop limit, invalid calls and cancellation',async()=>{
    if(b.tool_choice==='none')return {content:'end'};
    return {tool_calls:[tool('native_profile',{native:'x'},String(calls))],replay:[]}
  },call:()=>assert.fail()});
- assert.equal(calls,8);assert.equal(r.answer,'end');
+ assert.equal(calls,3);assert.equal(r.answer,'end');
+ assert.match(r.steps.at(-1),/повтор действий/);
  await assert.rejects(answer({...args,check(){throw Error('stop')},send:()=>assert.fail()}),/stop/)
+});
+test('Both APIs allow longer analyses and reserve the last request for text',async()=>{
+ for(const route of ['responses','chat/completions'])for(const rounds of [undefined,2,32]){
+   const args=request(),limit=rounds??16;
+   args.ai.url='https://example.org/'+route;
+   args.ai.rounds=rounds;
+   let n=0;
+   const result=await answer({...args,send:async body=>{
+     n++;
+     const outputs=(body.input??body.messages).filter(m=>m.role==='tool'||m.type==='function_call_output');
+     assert.equal(outputs.length,n-1);
+     if(n===limit){
+       assert.equal(body.tool_choice,'none');
+       return {content:'Готово'}
+     }
+     assert.equal(body.tool_choice,'auto');
+     const call=tool('search_methods',{section:'all',query:'Брак',offset:n},String(n));
+     return {tool_calls:[call],replay:[{type:'function_call',...call.function,call_id:call.id}]}
+   }});
+   assert.equal(result.usage.requests,limit);
+   assert.equal(result.answer,'Готово')
+ }
+});
+test('Parallel calls are bounded and each call ID gets a response',async()=>{
+ const args=request();
+ args.ai.rounds=3;
+ const result=await answer({...args,send:async body=>{
+   if(body.tool_choice==='none'){
+     const outputs=body.input.filter(x=>x.type==='function_call_output');
+     assert.equal(outputs.length,7);
+     assert.equal(outputs.filter(x=>JSON.parse(x.output).items).length,6);
+     assert.match(outputs[6].output,/лимит/);
+     return {content:'OK'}
+   }
+   return {tool_calls:Array.from({length:7},(_,i)=>tool('search_methods',{section:'all',query:'Брак',offset:i},String(i))),replay:[]}
+ }});
+ assert.equal(result.usage.requests,2)
+});
+test('Short follow-ups start with topical search only when allowed',async()=>{
+ const args=request();
+ args.ai.url='https://api.openai.com/v1/responses';
+ args.history=[{question:'Вопрос о браке',answer:'PRIVATE'}];
+ args.chats=[args.history];
+ args.question='Подробнее';
+ for(const depth of [2,0]){
+   args.ai.depth=depth;
+   const result=await answer({...args,send:async body=>{
+     assert.equal(body.tool_choice.name,depth?'search_dialogs':'search_methods');
+     assert.doesNotMatch(JSON.stringify(body),/PRIVATE/);
+     return {content:'OK'}
+   }});
+   assert.equal(result.usage.requests,1)
+ }
+});
+test('A small remaining output budget stops tools before the round limit',async()=>{
+ const args=request();
+ const result=await answer({...args,send:async body=>{
+   if(body.tool_choice==='none'){
+     assert.equal(body.max_output_tokens,248);
+     return {content:'OK'}
+   }
+   return {tool_calls:[tool('search_methods',{section:'all',query:'Брак',offset:0},'x')],usage:{output_tokens:1800},replay:[]}
+ }});
+ assert.equal(result.usage.requests,2)
 });
 test('Built-in providers are read-only and cannot be replaced by preferences',()=>{
  const d=emptyCatalog({builtin:{description:'Своё описание',items:[{id:'fake'}]}});

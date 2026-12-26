@@ -1,6 +1,7 @@
+import {chatRounds} from './chat-agent.js';
 import {validateCatalog} from './tool-catalog.js';
 const {invoke}=window.__TAURI__.core;
-export const config={url:'https://api.openai.com/v1/responses',model:'gpt-6.3-astra',auth:true,timeout:990,tokens:16384,depth:4,showProcess:true,useTools:true,allowLife:false,role:'Отвечай на русском языке простыми словами. Обосновывай выводы положениями карты. Различай расчёт и символическую интерпретацию.'};
+export const config={url:'https://api.openai.com/v1/responses',model:'gpt-6.3-astra',auth:true,timeout:990,tokens:16384,rounds:chatRounds.initial,depth:4,showProcess:true,useTools:true,allowLife:false,role:'Отвечай на русском языке простыми словами. Обосновывай выводы положениями карты. Различай расчёт и символическую интерпретацию.'};
 export const providers={
  astra:{label:'OpenAI · Astra 6.3',url:config.url,model:config.model,auth:true},
  deepseek:{label:'DeepSeek V4.1 Flash · 1214',url:'https://api.deepseek.com/chat/completions',model:'deepseek-flash',auth:true}
@@ -22,7 +23,7 @@ export function validateAI(d){
    if(typeof saved.model!=='string'||typeof saved.url!=='string'||typeof saved.auth!=='boolean')throw Error('Проверьте параметры своей модели ИИ.');
    validateAddress(saved.url)
  }
- for(const [key,min,max] of [['tokens',128,32000],['timeout',5,1200],['depth',0,20]]){
+ for(const [key,min,max] of [['tokens',128,32000],['timeout',5,1200],['depth',0,20],['rounds',chatRounds.min,chatRounds.max]]){
  if(!Number.isInteger(a[key])||a[key]<min||a[key]>max)throw Error('Проверьте диапазоны в настройках ИИ.')
  }
  validateAddress(a.url);
@@ -97,13 +98,14 @@ export function connection(box,a){
  sync();
  actions.append(button('Сохранить ключ',()=>manage('save')),button('Удалить ключ',()=>manage('forget')),status);
  const limits=el('div','','pair');
- limits.append(control(a,'tokens','Лимит ответа (128–32000)','number',128,32000),control(a,'timeout','Ожидание, с (5–1200)','number',5,1200),control(a,'depth','Фрагментов из диалогов (0–20)','number',0,20));
+ limits.append(control(a,'tokens','Лимит ответа (128–32000)','number',128,32000),control(a,'timeout','Ожидание, с (5–1200)','number',5,1200),control(a,'depth','Фрагментов из диалогов (0–20)','number',0,20),
+   control(a,'rounds','Запросов ИИ на вопрос ('+chatRounds.min+'–'+chatRounds.max+')','number',chatRounds.min,chatRounds.max));
  form.append(choice,el('small','Выбор действует для новых диалогов, ректификации и прогноза после записи настроек. В чате модель можно сменить на время диалога. Для DeepSeek нужен отдельный API-ключ.'),el('small','Провайдер получает вопрос и расчёты карты. По запросу модели Lite может отправить методики и тематические фрагменты из всех диалогов этого натива. Укажите 0 фрагментов, чтобы отключить поиск.'),presets,url,model,auth,label,actions,
  el('small','Кнопки ключа сразу меняют системное хранилище. Отмена настроек их не затрагивает. При смене адреса ключ нужно сохранить отдельно.'),
  el('h3','Чат и инструменты'),control(a,'useTools','Разрешить модели вызывать инструменты','checkbox'),
  control(a,'showProcess','Показывать процесс работы и число токенов в правой панели','checkbox'),
  control(a,'allowLife','Разрешить чату читать события и связи из ректификации','checkbox'),
- el('small','Один вопрос может потребовать до 8 платных запросов и 16 вызовов инструментов. Лимит ответа относится к выходным токенам. Счётчик включает также входные, если провайдер сообщил расход. Если модель не поддерживает инструменты, отключите вызовы.'),
+ el('small','Последний запрос отведён для ответа. Лимит вызовов инструментов вдвое больше числа запросов. Каждый запрос к модели может оплачиваться отдельно. Лимит ответа относится к выходным токенам. Счётчик включает также входные, если провайдер сообщил расход. Если модель не поддерживает инструменты, отключите вызовы.'),
  limits,control(a,'role','Стиль ответа и инструкции','area'));
  box.append(form);manage('check')
 }
