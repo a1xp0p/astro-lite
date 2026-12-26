@@ -2,7 +2,7 @@
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Astro Lite 0.8.22</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
+<title>Astro Lite 0.9.0</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
 </head><body>
 <header><button id="new">＋ Новая карта</button><button id="library">Мои карты</button><button id="settings">Настройки</button><button id="feedbackOpen">Обратная связь</button>
 <div id="modes" role="group" aria-label="Вид карты"><button data-mode="natal" class="on">Натал</button><button data-mode="synastry">Синастрия</button><button data-mode="transit">Транзит</button><button data-mode="direction">Дирекция</button><button data-mode="solar">Соляр</button></div>
@@ -61,7 +61,13 @@
 <div class="chatHead"><select id="chatModel" aria-label="Модель для разбора"></select><button id="aiModel" title="Настройки ИИ" aria-label="Настройки ИИ">⚙</button><button id="newChat" title="Новый диалог">＋ Диалог</button></div>
 <small id="modelNotice" role="status"></small>
 <div id="native"></div>
-<select id="dialogs" aria-label="История диалогов"></select>
+<div class="chatHead"><select id="dialogs" aria-label="История диалогов"></select><button id="deleteChat" title="Удалить выбранный диалог">Удалить</button></div>
+<dialog id="deleteChatDialog" aria-labelledby="deleteChatTitle">
+ <h3 id="deleteChatTitle">Удалить диалог?</h3>
+ <p id="deleteChatDetails"></p>
+ <p>Все вопросы и ответы этого диалога будут удалены без возможности отмены.</p>
+ <div class="saveActions"><button id="cancelChatDelete" autofocus>Отмена</button><button id="confirmChatDelete">Удалить</button></div>
+</dialog>
 <div id="thread" aria-live="polite"></div>
 <div id="aiStatus" role="status"></div><button id="retrySave" hidden>Повторить сохранение</button>
 <div class="chatHead"><select id="method" aria-label="Инструмент ИИ"></select><button id="showTables" title="Таблицы карты для ИИ">Таблицы</button></div>

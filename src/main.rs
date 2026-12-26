@@ -324,6 +324,14 @@ fn main() {
         .manage(Atlas::load())
         .manage(library::Bank::load())
         .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_title(concat!(
+                    "Astro Lite ",
+                    env!("CARGO_PKG_VERSION"),
+                    " · ",
+                    env!("ASTRO_BUILD_DATE")
+                ))?;
+            }
             let exe = std::env::current_exe()?;
             let dir = exe.parent().unwrap();
             let root = if dir.join("portable.flag").is_file() {

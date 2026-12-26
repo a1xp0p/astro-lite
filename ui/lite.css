@@ -199,6 +199,9 @@ footer button{white-space:nowrap}
 #right{min-width:0;display:flex;gap:8px;overflow:hidden;border-left:1px solid var(--line);background:#fff}
 .chatHead{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .chatHead button{padding:6px 9px;font-size:14px;white-space:nowrap;margin:0}
+#right #dialogs{flex:1 1 0;min-width:0;text-overflow:ellipsis}
+#deleteChatDetails{overflow-wrap:anywhere}
+#deleteChat:enabled,#confirmChatDelete{color:#a12727;background:white;border-color:#c89191}
 #right #chatModel{flex:1 1 0;min-width:0;color:#216151;text-overflow:ellipsis}
 #modelNotice:empty{display:none}
 #aiModel{border:0;color:#216151;font-size:18px;padding:3px 5px}

@@ -41,6 +41,42 @@ export function usageLabel(u){
  if(u.missing===u.requests)return 'Провайдер не сообщил число токенов';
  return (u.missing?'Не менее ':'')+u.tokens.toLocaleString('ru-RU')+' токенов · запросов: '+u.requests
 }
+// Some providers put the model's DSML wire format in content instead of tool_calls.
+// Accept complete command blocks only. Never execute a partial batch or quoted example.
+function dsmlCalls(text,available,turn){
+ const source=text.trim().replace(/\\(?=\r?\n|<\/)/g,'')
+   .replace(/<(\/?)[｜|]{1,2}DSML[｜|]{1,2}\s*/gi,'<$1dsml:');
+ let pos=0;
+ function take(re){
+   re.lastIndex=pos;
+   const match=re.exec(source);
+   if(match)pos=re.lastIndex;
+   return match
+ }
+ const calls=[];
+ let block;
+ while((block=take(/<dsml:(calls|function_calls)>\s*/y))){
+   const start=calls.length;
+   let invoke;
+   while((invoke=take(/<dsml:invoke\s+name=["'](\w+)["']\s*>\s*/y))){
+     const name=invoke[1],tool=available.find(t=>t.name===name);
+     if(!tool||calls.length>=2*chatRounds.max)return null;
+     const args=Object.create(null);
+     let param;
+     while((param=take(/<dsml:parameter\s+name=["'](\w+)["'](?:\s+string=["'](true|false)["'])?\s*>([^<]*)<\/dsml:parameter>\s*/y))){
+       const key=param[1],raw=param[3].trim().replace(/\\\*/g,'*');
+       if(!Object.hasOwn(tool.parameters.properties,key)||Object.hasOwn(args,key))return null;
+       if(param[2]==='false'||tool.parameters.properties[key].type==='integer'){
+         try{args[key]=JSON.parse(raw)}catch{return null}
+       }else args[key]=raw
+     }
+     if(!take(/<\/dsml:invoke>\s*/y))return null;
+     calls.push({id:'call_dsml_'+turn+'_'+calls.length,type:'function',function:{name,arguments:JSON.stringify(args)}})
+   }
+   if(calls.length===start||take(/<\/dsml:(calls|function_calls)>\s*/y)?.[1]!==block[1])return null
+ }
+ return calls.length&&pos===source.length?calls:null
+}
 export async function answer(args){
  const {mode,ai,manual,catalog,data,send,question,status,check=()=>{}}=args;
  const responses=/\/responses\/?$/.test(ai.url);
@@ -63,7 +99,7 @@ export async function answer(args){
  const messages=history.flatMap(t=>[{role:'user',content:t.question},{role:'assistant',content:t.answer}]);
  messages.push({role:'user',content:question});
  const steps=[],usage={tokens:0,output:0,requests:0,missing:0};
- let count=0,size=0,previous='',repeated=false;
+ let count=0,size=0,previous='',repeated=false,repairing=false;
  const progress=title=>{steps.push(title);status(title,{steps:[...steps],usage:{...usage}})};
  if(history.length)progress('История диалога · пар вопросов и ответов: '+history.length);
  const deadline=Date.now()+(ai.timeout??990)*1000;
@@ -88,8 +124,20 @@ export async function answer(args){
    progress('Запрос '+(turn+1)+' из '+(enabled?rounds:1)+' · '+(final?'итоговый ответ':'ожидание модели')+(reason?' ('+reason+')':''));
    const r=await send(body,seconds);
    check();addUsage(usage,r.usage);
-   const calls=r.tool_calls??[];
+   let calls=r.tool_calls??[];
    if(!Array.isArray(calls))throw Error('Провайдер вернул некорректный список инструментов.');
+   const dsml=typeof r.content==='string'&&/<\/?[｜|]{1,2}DSML/i.test(r.content);
+   if(dsml&&!calls.length){
+     if(final||r.truncated)throw Error('Вместо итогового ответа модель вернула команду DSML. Проверьте доступность инструментов и лимиты запросов и токенов.');
+     calls=dsmlCalls(r.content,kit.available,turn);
+     if(!calls){
+       if(repairing)throw Error('Модель повторно прислала некорректную команду DSML. Проверьте поддержку инструментов у провайдера.');
+       repairing=true;
+       progress('Некорректная команда DSML · запрашиваю исправление');
+       messages.push({role:'user',content:'Предыдущая команда не выполнена. Используй только доступные инструменты через штатный вызов функций или дай итоговый ответ обычным текстом без DSML.'});
+       continue
+     }
+   }
    if(!calls.length){
      if(!r.content?.trim())throw Error('Нет текста ответа. Проверьте лимит токенов и поддержку инструментов.');
      const selected=[...kit.picked];
@@ -97,8 +145,14 @@ export async function answer(args){
        chartKind:mode,tool:'get_chart',methods:selected.map(m=>m.title),methodIds:selected.map(m=>m.id),steps,usage}
    }
    if(final||r.truncated||calls.length>2*chatRounds.max)throw Error('Модель не завершила ответ в пределах лимита вызовов или токенов.');
-   if(responses)messages.push(...r.replay);
-   else messages.push({role:'assistant',content:r.content??null,tool_calls:calls,...(typeof r.reasoning_content==='string'?{reasoning_content:r.reasoning_content}:{})});
+   if(responses){
+     if(!dsml)messages.push(...r.replay);
+     else{
+       messages.push(...(r.replay??[]).filter(item=>item.type==='reasoning'));
+       for(const c of calls)messages.push({type:'function_call',call_id:c.id,name:c.function.name,arguments:c.function.arguments})
+     }
+   }else messages.push({role:'assistant',content:dsml?null:r.content??null,tool_calls:calls,...(typeof r.reasoning_content==='string'?{reasoning_content:r.reasoning_content}:{})});
+   repairing=false;
    const batch=[];
    for(const c of calls){
      check();

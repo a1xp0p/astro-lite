@@ -9,7 +9,7 @@ const $=id=>document.getElementById(id),{invoke}=window.__TAURI__.core;
 const cache=new Map(),thread=$('thread'),prompt=$('prompt'),picker=$('dialogs'),method=$('method');
 const chatModel=$('chatModel');
 let current,context,job;
-export function editingChat(){return !!job || !!prompt.value.trim() || [...cache.values()].some(c=>c.unsaved)}
+export function editingChat(){return !!job || !!prompt.value.trim() || [...cache.values()].some(c=>c.unsaved||c.deleting)}
 function resetModel(){
  if(current)current.override=null;
  const id=providerId(prefs.ai);
@@ -39,7 +39,8 @@ function text(tag,s,cls=''){
 }
 function line(s,cls){thread.append(text('div',s,cls))}
 function buttons(){
- const ready=current?.ready&&!job;
+ const ready=current?.ready&&!job&&!current.deleting;
+ $('deleteChat').disabled=!ready||current.unsaved||!current.chats[current.index];
  const notice=memoryNotice();
  if($('modelNotice').textContent!==notice)$('modelNotice').textContent=notice;
  for(const b of document.querySelectorAll('[data-life]'))b.disabled=!context||!!job;
@@ -122,6 +123,27 @@ async function save(c){
  buttons()
 }
 $('retrySave').onclick=()=>save(current);
+const removeDialog=$('deleteChatDialog');
+$('cancelChatDelete').onclick=()=>removeDialog.close();
+$('deleteChat').onclick=()=>{
+ const c=current,index=c.index,chat=c.chats[index];
+ if(!chat||job||c.unsaved||c.deleting)return;
+ $('deleteChatDetails').textContent=picker.selectedOptions[0].textContent;
+ $('confirmChatDelete').onclick=async()=>{
+   removeDialog.close();
+   if(current!==c||job||c.deleting||c.index!==index||c.chats[index]!==chat)return;
+   const remaining=c.chats.filter((_,i)=>i!==index);
+   c.deleting=true;c.status='Удаление диалога…';buttons();
+   try{
+     await invoke('ai_history',{native:c.native,data:remaining});
+     c.chats=remaining;c.index=Math.min(index,remaining.length-1);c.status='';
+     if(current===c){resetModel();method.value=''}
+   }catch(e){c.status='Диалог сохранён. Не удалось удалить переписку. '+String(e)}
+   finally{c.deleting=false;if(current===c)render()}
+ };
+ removeDialog.showModal()
+};
+removeDialog.onclose=()=>{$('confirmChatDelete').onclick=null};
 $('aiModel').onclick=()=>{$('settings').click();document.querySelector('#tree [data-id="9"]').click()};
 $('newChat').onclick=()=>{resetModel();current.index=-1;current.draft=current.status='';method.value='';render();prompt.focus()};
 picker.onchange=()=>{resetModel();current.status='';current.index=Number(picker.value);current.draft='';method.value='';render()};
