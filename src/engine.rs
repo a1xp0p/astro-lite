@@ -38,6 +38,8 @@ pub struct Map {
     #[serde(skip_serializing_if = "Option::is_none")]
     natal_aspects: Option<Aspects>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    sky_aspects: Option<Aspects>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     synastry: Option<Synastry>,
     pub receptions: Vec<(usize, usize)>,
     pub outer: Option<Outer>,
@@ -600,6 +602,7 @@ fn natal(a: &Atlas, x: &Input, rules: &Rules) -> Result<Map> {
         planets,
         aspects,
         natal_aspects: None,
+        sky_aspects: None,
         synastry: None,
         receptions,
         outer: None,
@@ -675,6 +678,9 @@ pub fn configured_chart(
             return Err("Для синастрии укажите двух разных людей.");
         }
         let mut partner = natal(a, &target, rules)?;
+        if mode == Mode::Transit {
+            m.sky_aspects = Some(std::mem::take(&mut partner.aspects));
+        }
         if mode == Mode::Synastry {
             m.synastry = Some(Synastry {
                 partner_aspects: std::mem::take(&mut partner.aspects),
@@ -841,6 +847,12 @@ fn timeline_matches_charts() {
         (Mode::Direction, &s[0].direction),
     ] {
         let m = chart(&a, &x, mode, Some(&y)).unwrap();
+        if mode == Mode::Transit {
+            let sky = chart(&a, &y, Mode::Natal, None).unwrap();
+            assert_eq!(m.sky_aspects.as_ref(), Some(&sky.aspects));
+        } else {
+            assert!(m.sky_aspects.is_none());
+        }
         assert_eq!(
             hits.iter().filter(|v| v.0 < BODIES).count(),
             m.aspects.len()

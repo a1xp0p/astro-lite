@@ -1,8 +1,10 @@
 import {natalMethods} from './course-methods.js';
 import {synastryMethods} from './synastry-methods.js';
+import {transitMethods} from './transit-methods.js';
 export const kinds={builtin:'Встроенные',natal:'Натал',synastry:'Синастрия',transit:'Транзит',direction:'Дирекция',solar:'Соляр',rectification:'Ректификация',forecast:'Прогноз'};
 // Built-in data providers are fixed by the application, never loaded from settings.
 export const builtins=Object.freeze([
+ {id:'transit_windows',title:'Периоды транзитов',hint:'Для поиска длительных контактов и повторных сближений.',algorithm:'Группирует дневные срезы по транзитной планете, натальной точке и аспекту. Показывает границы наблюдения и дни наименьшего орбиса.'},
  {id:'get_chart',title:'Таблицы карты',hint:'При каждом вопросе по открытой карте.',algorithm:'Передаёт рассчитанные положения планет, дома, аспекты, рецепции, стихии и кресты. Для двойной карты учитывает оба круга.'},
  {id:'search_methods',title:'Поиск методик',hint:'Вопросы в чате.',algorithm:'Показывает модели названия, назначение и ключевые слова включённых методик из пяти разделов карт.'},
  {id:'read_method',title:'Чтение методики',hint:'После выбора методики моделью.',algorithm:'Передаёт полную инструкцию выбранной методики.'},
@@ -35,7 +37,7 @@ const normalize=s=>s.toLowerCase().replaceAll('ё','е').trim().replace(/\s+/g,'
 export function loadCatalog(saved){
  const catalog=emptyCatalog(saved);
  const ids=new Set(Object.values(catalog).flatMap(g=>g.items.map(m=>m.id)));
- for(const [section,methods] of [['natal',natalMethods],['synastry',synastryMethods]]){
+ for(const [section,methods] of [['natal',natalMethods],['synastry',synastryMethods],['transit',transitMethods]]){
    const group=catalog[section];
    group.courseVersion=saved?.[section]?.courseVersion||1;
    if(saved?.[section]?.courseVersion)continue;

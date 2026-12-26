@@ -47,7 +47,24 @@ function relationshipData(m,rules){
  return {first:natal(m,first,first_receptions),second:natal(m.outer,second,second_receptions),
    sharedPairs,triangles,ascReceptions}
 }
+// Same 2° cusp tolerance as timeline. Not every house system puts MC on cusp X.
+function transitAngles(m,system,rules){
+ const axes=system==='whole'?[]:system==='equal'?[[0,'ASC'],[6,'DSC']]:[[0,'ASC'],[3,'IC'],[6,'DSC'],[9,'MC']];
+ const hits=[];
+ for(const [i,angle] of axes){
+   for(const [point,body] of [['natal','transit'],['transit','natal'],['transit','transit']]){
+     const cusp=(point==='natal'?m:m.outer)?.houses?.[i];
+     if(cusp==null)continue;
+     (body==='natal'?m:m.outer)?.planets.forEach(([lon],j)=>{
+       const orb=Math.abs((lon-cusp+540)%360-180);
+       if(rules.enabled[j]&&orb<=2)hits.push({point,angle,body,planet:names[j],orb:round(orb)})
+     })
+   }
+ }
+ return hits
+}
 export function chartJSON(x,m,house,rules){
+ const pairs=edges=>edges?.map(([a,b,k,o])=>[names[a],names[b],k,round(o)]);
  function ring(r){
    return {bodies:r.planets.flatMap(([lon,v],i)=>visible(rules,i)?[{
      name:names[i],...position(lon),speedPerDay:round(v),natalHouse:house(lon,m.houses),
@@ -57,6 +74,10 @@ export function chartJSON(x,m,house,rules){
  return {type:x.mode,system:x.input.system,units:'degrees',
    event:x.second&&x.mode!=='synastry'?{date:x.second.date,utcOffsetSeconds:m.outer.offset,arc:m.outer.arc??undefined}:undefined,
    natal:ring(m),outer:m.outer?ring(m.outer):undefined,
+   transit:x.mode==='transit'?{natalAspects:pairs(m.natal_aspects),skyAspects:pairs(m.sky_aspects),
+     angleConjunctions:transitAngles(m,x.input.system,rules),
+     natalRulers:m.houses.map(lon=>rulers(lon).map(i=>names[i])),
+     configurations:figures(m.natal_aspects??[])}:undefined,
    synastry:x.mode==='synastry'&&m.synastry?relationshipData(m,rules):undefined,
    aspects:m.aspects.map(([i,j,k,o,a])=>[names[i],names[j],aspects[k],k,round(o),a?'сходящийся':'расходящийся']),
    receptions:rules.receptions?m.receptions?.map(([i,j])=>[names[i],names[j]]):undefined,
@@ -86,7 +107,7 @@ function details(chart,rules,side){
  const ring=side==='outer'?chart.outer:chart;
  if(!ring)throw Error('Нет второго круга');
  const labels=d=>rulers(d).map(i=>names[i]);
- const natalEdges=side==='outer'?chart.synastry?.partner_aspects:chart.natal_aspects??chart.aspects;
+ const natalEdges=side==='outer'?chart.synastry?.partner_aspects??chart.sky_aspects:chart.natal_aspects??chart.aspects;
  return {side,houseRulers:ring.houses?.map(labels),
    bodies:ring.planets.flatMap(([d],i)=>visible(rules,i)?[{name:names[i],dignity:dignity(i,d),dispositors:labels(d)}]:[]),
    configurations:natalEdges?figures(natalEdges):undefined,
@@ -141,6 +162,8 @@ function schema(name,description,properties){
  return {name,description,parameters:{type:'object',properties,required:Object.keys(properties),additionalProperties:false},strict:true}
 }
 const tools=[
+ schema('transit_windows','Периоды контактов к наталу на 12:00 UTC, до 366 дней. Общий запас с period_contacts 732 дня. До 80 периодов, при неполном списке сузь поиск. Минимум орбиса в выборке не гарантирует точный аспект.',{
+   from:date,to:date,moving:one('медленные','быстрые',...names),target:str('Натальное тело, Дом 1 … Дом 12 или пустая строка для всех')}),
  schema('search_methods','Поиск методик по теме. Пустой query показывает полный список раздела. Смещение offset с нуля.',{section,query:str('Тема или синонимы'),offset:{type:'integer'}}),
  schema('read_method','Прочитать полную методику по коду из поиска. Можно выбирать несколько.',{id:str('Код методики')}),
  schema('interpretations','Получить положения и трактовки из справочников Lite для открытой карты. Запрашивай несколько связанных кодов вместе.',{codes:str('Например: *У1 *Д5 *Марс *Овен *А90. У — управитель, Д — дом, А — угол аспекта. Без суффикса натал, *Марс*Т транзит, *У1*С партнёр, *У1*Д дирекция, *У1*СОЛ соляр.')}),
@@ -229,19 +252,42 @@ export function toolkit({catalog,mode,question,manual,ai,chats=[],history=[],dat
    }
    const start=checkDate(args.from),end=checkDate(args.to),count=(end-start)/86400000+1;
    if(count<1||count>366||count>daysLeft)throw Error('Сократи период. Осталось дней: '+daysLeft);
-   const filter=args.body.trim().toLowerCase();
+   const windows=name==='transit_windows';
+   const filter=windows?'':args.body.trim().toLowerCase();
    if(filter&&!names.some(n=>n.toLowerCase()===filter))throw Error('Неизвестное тело');
+   const target=windows?args.target.trim().toLowerCase():'';
+   if(target&&!names.some(n=>n.toLowerCase()===target)&&!/^дом ([1-9]|1[0-2])$/.test(target))throw Error('Уточни натальную точку.');
+   const last=new Map(),periods=[];
    daysLeft-=count;
    const hits=[];
    for(let i=0;i<count;i+=32){
      check();
      const dates=Array.from({length:Math.min(count-i,32)},(_,j)=>new Date(start+(i+j)*86400000).toISOString().slice(0,10)+'T12:00');
      const series=await call('timeline',{input:x.input,rules,dates});
-     series.forEach((s,j)=>{for(const [a,b,k,orb] of s[args.kind]){
+     series.forEach((s,j)=>{for(const [a,b,k,orb] of s[windows?'transit':args.kind]){
        const moving=names[b],natal=names[a]??'Дом '+(a-names.length+1);
+       if(windows){
+         if(target&&natal.toLowerCase()!==target)continue;
+         if(args.moving==='медленные'?b<5||b>9:args.moving==='быстрые'?b>4:moving!==args.moving)continue;
+         const key=[a,b,k].join('/'),day=i+j;
+         let p=last.get(key);
+         if(!p||p.day+1!==day){
+           p={moving,natal,angle:k,from:dates[j],minima:[],falling:true};
+           periods.push(p);last.set(key,p)
+         }
+         // Keep local minima even if a retrograde return never leaves the orb.
+         if(p.falling&&orb>p.orb)p.minima.push([p.to,round(p.orb)]);
+         if(orb!==p.orb&&p.orb!==undefined)p.falling=orb<p.orb;
+         p.day=day;p.to=dates[j];p.orb=orb;
+         continue
+       }
        if(!filter||[moving,natal].some(n=>n.toLowerCase()===filter))hits.push({utc:dates[j],moving,natal,angle:k,orb:round(orb)})
      }})
    }
+   if(windows)return {total:periods.length,daysLeft,windows:periods.slice(0,80).map(({day,orb,falling,...p})=>{
+     if(falling)p.minima.push([p.to,round(orb)]);
+     return p
+   })};
    return {kind:args.kind,total:hits.length,closest:hits.sort((a,b)=>a.orb-b.orb).slice(0,40)}
  }
  return {available,picked,sections,pinned:pinned.map(method),requested:expand(requested.join(' ')),run}

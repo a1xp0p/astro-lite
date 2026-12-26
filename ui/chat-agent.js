@@ -114,6 +114,7 @@ export async function answer(args){
        check();
        const detail=name==='read_method'?result.title:name==='search_methods'?result.items.length+' из '+result.total:
         Array.isArray(result)?'найдено: '+result.length:name==='period_contacts'?params.from+' — '+params.to:
+        name==='transit_windows'?params.from+' — '+params.to+' · периодов: '+result.total:
         name==='calculate_chart'?params.kind+' '+params.date:'';
        progress(label+(detail?' · '+detail:''))
      }catch(e){
