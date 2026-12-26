@@ -6,6 +6,30 @@ import {withChartData,resolveSymbols,references} from './method-symbols.js';
 
 const modes=['natal','synastry','transit','direction','solar'];
 const round=x=>+x.toFixed(6);
+// Both the chat and period forecast feed this accumulator in chronological order.
+// The day index is continuous across timeline batches and forecast intervals.
+export function transitPeriods(){
+ const last=new Map(),periods=[];
+ function add(day,utc,[a,b,angle,orb]){
+   const key=[a,b,angle].join('/');
+   let p=last.get(key);
+   if(!p||p.day+1!==day){
+     p={moving:names[b],natal:names[a]??'Дом '+(a-names.length+1),angle,from:utc,minima:[],falling:true};
+     periods.push(p);last.set(key,p)
+   }
+   // A retrograde return may never leave the orb.
+   if(p.falling&&orb>p.orb)p.minima.push([p.to,round(p.orb)]);
+   if(p.orb!==undefined&&orb!==p.orb)p.falling=orb<p.orb;
+   p.day=day;p.to=utc;p.orb=orb
+ }
+ function finish(limit){
+   return {total:periods.length,windows:periods.slice(0,limit).map(({day,orb,falling,...p})=>{
+     if(falling)p.minima=[...p.minima,[p.to,round(orb)]];
+     return p
+   })}
+ }
+ return {add,finish}
+}
 const position=d=>({sign:signs[Math.floor(d/30)%12],longitude:round(d),degreeInSign:round(d%30)});
 const visible=(r,i)=>r.visible[i]||r.enabled[i];
 
@@ -257,7 +281,7 @@ export function toolkit({catalog,mode,question,manual,ai,chats=[],history=[],dat
    if(filter&&!names.some(n=>n.toLowerCase()===filter))throw Error('Неизвестное тело');
    const target=windows?args.target.trim().toLowerCase():'';
    if(target&&!names.some(n=>n.toLowerCase()===target)&&!/^дом ([1-9]|1[0-2])$/.test(target))throw Error('Уточни натальную точку.');
-   const last=new Map(),periods=[];
+   const periods=transitPeriods();
    daysLeft-=count;
    const hits=[];
    for(let i=0;i<count;i+=32){
@@ -269,25 +293,13 @@ export function toolkit({catalog,mode,question,manual,ai,chats=[],history=[],dat
        if(windows){
          if(target&&natal.toLowerCase()!==target)continue;
          if(args.moving==='медленные'?b<5||b>9:args.moving==='быстрые'?b>4:moving!==args.moving)continue;
-         const key=[a,b,k].join('/'),day=i+j;
-         let p=last.get(key);
-         if(!p||p.day+1!==day){
-           p={moving,natal,angle:k,from:dates[j],minima:[],falling:true};
-           periods.push(p);last.set(key,p)
-         }
-         // Keep local minima even if a retrograde return never leaves the orb.
-         if(p.falling&&orb>p.orb)p.minima.push([p.to,round(p.orb)]);
-         if(orb!==p.orb&&p.orb!==undefined)p.falling=orb<p.orb;
-         p.day=day;p.to=dates[j];p.orb=orb;
+         periods.add(i+j,dates[j],[a,b,k,orb]);
          continue
        }
        if(!filter||[moving,natal].some(n=>n.toLowerCase()===filter))hits.push({utc:dates[j],moving,natal,angle:k,orb:round(orb)})
      }})
    }
-   if(windows)return {total:periods.length,daysLeft,windows:periods.slice(0,80).map(({day,orb,falling,...p})=>{
-     if(falling)p.minima.push([p.to,round(orb)]);
-     return p
-   })};
+   if(windows)return {...periods.finish(80),daysLeft};
    return {kind:args.kind,total:hits.length,closest:hits.sort((a,b)=>a.orb-b.orb).slice(0,40)}
  }
  return {available,picked,sections,pinned:pinned.map(method),requested:expand(requested.join(' ')),run}

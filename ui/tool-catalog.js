@@ -95,9 +95,44 @@ export function selectTools(catalog,mode,question,manual='',history=[]){
  const matched=ranked.sort((a,b)=>b.points-a.points).slice(0,3).map(r=>r.m);
  return [...new Set([...options.filter(m=>m.always),...matched])]
 }
-export function instructions(catalog,mode,items){
- return ['Встроенные. '+catalog.builtin.description,'Раздел «'+kinds[mode]+'». '+catalog[mode].description,
+export function sectionInstructions(catalog,mode,items){
+ return ['Раздел «'+kinds[mode]+'». '+catalog[mode].description,
   ...items.map(m=>[m.title,'Когда применять — '+m.hint,m.algorithm].join('\n'))].join('\n\n')
+}
+export function instructions(catalog,mode,items){
+ return 'Встроенные. '+catalog.builtin.description+'\n\n'+sectionInstructions(catalog,mode,items)
+}
+
+// Use the editable copies, never the seed text. Event history supplies themes,
+// not a request for every specialised transit technique.
+const transitIds=new Set(transitMethods.map(m=>m.id));
+export function forecastTransits(catalog,task,topics,period){
+ const enabled=catalog.transit.items.filter(m=>!m.disabled);
+ const selected=new Set();
+ const include=id=>{
+   const m=enabled.find(item=>item.id===id);
+   if(m)selected.add(m)
+ };
+ include('transit-overview');
+ for(const m of enabled)if(m.always)selected.add(m);
+ if(period?.repeated)include('transit-loop');
+ if(period?.multiple)include('transit-multiple');
+ if(period?.days<=7)include('transit-day');
+ const thematic=['transit-work','transit-money','transit-home','transit-relationship'];
+ const subject=terms(topics),query=terms([task,topics,period?.leader].join(' '));
+ const ranked=enabled.filter(m=>!selected.has(m)).map(m=>{
+   const words=thematic.includes(m.id)?subject:transitIds.has(m.id)?[]:query;
+   return {m,points:score(m,words)}
+ }).filter(r=>r.points>0).sort((a,b)=>b.points-a.points);
+ for(const {m} of ranked.slice(0,2))selected.add(m);
+ if(period?.leader){
+   const body=terms(period.leader)[0];
+   const planet=enabled.find(m=>m.id.startsWith('transit-body-')&&terms(m.keywords||'').includes(body));
+   if(planet)selected.add(planet);
+   if(['Северный узел','Южный узел'].includes(period.leader))include('transit-nodes');
+   if(period.leader==='Лилит')include('transit-lilith')
+ }
+ return [...selected]
 }
 
 export function resolveTools(catalog,mode,question,manual='',history=[]){

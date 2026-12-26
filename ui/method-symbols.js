@@ -92,7 +92,17 @@ export function resolveSymbols(text,map,house,active='natal',directory=descripti
  })
 }
 export function withChartData(text,map,house,active='natal',directory){
- const rows=resolveSymbols(text,map,house,active,directory);
+ return appendReadings(text,resolveSymbols(text,map,house,active,directory))
+}
+export function withPeriodData(text,snapshots,house,directory){
+ const rows=snapshots.flatMap(({utc,map},i)=>
+   resolveSymbols(text,map,house,'transit',directory)
+    .filter(r=>!i||r.source===chartLabels.transit)
+    .map(r=>r.source===chartLabels.transit?{...r,code:utc+' UTC · '+r.code}:r)
+ );
+ return appendReadings(text,rows)
+}
+function appendReadings(text,rows){
  if(!rows.length)return text;
  const entries=new Map();
  for(const {code,readings} of rows)for(const [label,value] of Object.entries(readings)){
