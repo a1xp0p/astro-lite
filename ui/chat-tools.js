@@ -144,7 +144,7 @@ const tools=[
  schema('search_methods','Поиск методик по теме. Пустой query показывает полный список раздела. Смещение offset с нуля.',{section,query:str('Тема или синонимы'),offset:{type:'integer'}}),
  schema('read_method','Прочитать полную методику по коду из поиска. Можно выбирать несколько.',{id:str('Код методики')}),
  schema('interpretations','Получить положения и трактовки из справочников Lite для открытой карты. Запрашивай несколько связанных кодов вместе.',{codes:str('Например: *У1 *Д5 *Марс *Овен *А90. У — управитель, Д — дом, А — угол аспекта. Без суффикса натал, *Марс*Т транзит, *У1*С партнёр, *У1*Д дирекция, *У1*СОЛ соляр.')}),
- schema('search_dialogs','Найти связанные с вопросом фрагменты всех диалогов этого натива. Только при необходимости.',{query:str('Тема вопроса')}),
+ schema('search_dialogs','Найти связанные с вопросом фрагменты других диалогов этого натива. Только при необходимости.',{query:str('Тема вопроса')}),
  schema('chart_details','Управители домов, достоинства, рёбра цепочек диспозиций и конфигурации открытой карты.',{side:one('natal','outer')}),
  schema('calculate_chart','Карта натива с деталями. Для natal передай пустую строку, для solar год YYYY, для transit/direction дату и время UTC YYYY-MM-DDTHH:mm.',{kind:one('natal','transit','direction','solar'),date:str('Дата для выбранного типа')}),
  schema('period_contacts','Дневные срезы на 12:00 UTC за период до 366 дней. До 40 ближайших контактов. Можно уточнять период или фильтр по телу.',{kind:one('transit','direction'),from:date,to:date,body:str('Имя тела на русском или пустая строка')}),
@@ -244,6 +244,5 @@ export function toolkit({catalog,mode,question,manual,ai,chats=[],history=[],dat
    }
    return {kind:args.kind,total:hits.length,closest:hits.sort((a,b)=>a.orb-b.orb).slice(0,40)}
  }
- const followUp=follow.test(question.trim())&&history.some(t=>!follow.test(t.question.trim()))&&available.some(t=>t.name==='search_dialogs');
- return {available,picked,sections,pinned:pinned.map(method),requested:expand(requested.join(' ')),followUp,run}
+ return {available,picked,sections,pinned:pinned.map(method),requested:expand(requested.join(' ')),run}
 }

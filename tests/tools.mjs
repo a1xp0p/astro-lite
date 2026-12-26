@@ -76,8 +76,8 @@ test('Both APIs: model searches, reads across sections, repeats and returns fina
    assert.deepEqual(outputs.map(m=>m.call_id??m.tool_call_id),['a','b','c','d'])
  }
 });
-test('Manual selection and disabled tools do not expose catalog or history',async()=>{
- const args=request();args.ai.useTools=false;
+test('Manual selection with tools and history off does not expose catalog or history',async()=>{
+ const args=request();args.ai.useTools=false;args.ai.historyDepth=0;
  const r=await answer({...args,manual:'synastry2',history:[{question:'private',answer:'secret'}],send:async b=>{
    assert.ok(!b.tools);assert.match(b.instructions,/synastry PAIR/);
    assert.doesNotMatch(JSON.stringify(b),/private|secret|WORK|OFF/);return {content:'OK'}
@@ -132,21 +132,86 @@ test('Parallel calls are bounded and each call ID gets a response',async()=>{
  }});
  assert.equal(result.usage.requests,2)
 });
-test('Short follow-ups start with topical search only when allowed',async()=>{
+test('Short follow-ups use recent pairs directly without a forced search',async()=>{
  const args=request();
  args.ai.url='https://api.openai.com/v1/responses';
- args.history=[{question:'Вопрос о браке',answer:'PRIVATE'}];
+ args.history=[{question:'Вопрос о браке',answer:'Первый ответ'}];
  args.chats=[args.history];
  args.question='Подробнее';
  for(const depth of [2,0]){
    args.ai.depth=depth;
    const result=await answer({...args,send:async body=>{
-     assert.equal(body.tool_choice.name,depth?'search_dialogs':'search_methods');
-     assert.doesNotMatch(JSON.stringify(body),/PRIVATE/);
+     assert.equal(body.tool_choice,'auto');
+     assert.ok(!body.tools.some(t=>t.name==='search_dialogs'));
+     assert.deepEqual(body.input.map(m=>m.content),['Вопрос о браке','Первый ответ','Подробнее']);
      return {content:'OK'}
    }});
    assert.equal(result.usage.requests,1)
  }
+});
+test('Both APIs send only the active conversation in order, even without tools',async()=>{
+ for(const route of ['responses','chat/completions'])for(const useTools of [false,true]){
+   const args=request();
+   Object.assign(args.ai,{url:'https://example.org/'+route,historyDepth:2,useTools});
+   args.history=Array.from({length:3},(_,i)=>({question:'Q'+i,answer:'A'+i,steps:['PRIVATE'],model:'PRIVATE'}));
+   args.chats=[[{question:'OTHER',answer:'PRIVATE'}],args.history];
+   const result=await answer({...args,send:async b=>{
+     const messages=b.input??b.messages.slice(1);
+     assert.deepEqual(messages.slice(0,5),[
+       {role:'user',content:'Q1'},{role:'assistant',content:'A1'},
+       {role:'user',content:'Q2'},{role:'assistant',content:'A2'},
+       {role:'user',content:args.question}
+     ]);
+     assert.doesNotMatch(JSON.stringify(b),/PRIVATE|OTHER/);
+     if(useTools&&messages.length===5){
+       const c=tool('search_methods',{section:'all',query:'Брак',offset:0},'x');
+       return {tool_calls:[c],replay:[{type:'function_call',...c.function,call_id:c.id}]}
+     }
+     return {content:'OK'}
+   }});
+   assert.equal(result.usage.requests,useTools?2:1);
+   assert.equal(args.history.length,3)
+ }
+});
+test('Search in other chats cannot retrieve older turns beyond depth or disabled history',async()=>{
+ for(const historyDepth of [0,1]){
+   const args=request();
+   args.ai.historyDepth=historyDepth;
+   args.history=[{question:'Брак',answer:'Брак PRIVATE'},{question:'Брак',answer:'Брак CURRENT'}];
+   args.chats=[args.history,[{question:'Брак',answer:'Брак OTHER'}]];
+   await answer({...args,send:async b=>{
+     assert.doesNotMatch(JSON.stringify(b),/PRIVATE/);
+     assert.equal(JSON.stringify(b).includes('CURRENT'),!!historyDepth);
+     if(b.input.at(-1).role==='user'){
+       assert.doesNotMatch(JSON.stringify(b),/OTHER/);
+       return {tool_calls:[tool('search_dialogs',{query:'Брак'},'x')],replay:[]}
+     }
+     assert.match(b.input.at(-1).output,/OTHER/);
+     assert.doesNotMatch(b.input.at(-1).output,/CURRENT/);
+     return {content:'OK'}
+   }})
+ }
+});
+test('Default history is five complete exchanges and long answers are bounded',async()=>{
+ const args=request();
+ args.history=Array.from({length:7},(_,i)=>({question:'Q'+i,answer:'A'+i}));
+ args.history.push({question:'incomplete',answer:''});
+ await answer({...args,send:async b=>{
+   assert.equal(b.input.length,11);
+   assert.equal(b.input[0].content,'Q2');
+   assert.equal(b.input.at(-2).content,'A6');
+   return {content:'OK'}
+ }});
+ const long='🌙'.repeat(31000);
+ args.history.push({question:'Q7',answer:long});
+ await answer({...args,send:async b=>{
+   assert.equal(b.input.length,3);
+   assert.equal(b.input[0].content,'Q7');
+   assert.ok(b.input[1].content.length<=59998);
+   assert.match(b.input[1].content,/🌙…$/u);
+   return {content:'OK'}
+ }});
+ assert.equal(args.history.at(-1).answer,long)
 });
 test('A small remaining output budget stops tools before the round limit',async()=>{
  const args=request();

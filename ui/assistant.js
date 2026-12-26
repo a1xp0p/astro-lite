@@ -24,15 +24,24 @@ chatModel.onchange=()=>{
  current.override=chatModel.value?{id:chatModel.value,default:prefs.ai}:null;
  const ai=chatConfig(prefs.ai,chatModel.value);
  chatModel.title=ai.url;
- $('modelNotice').textContent=current.chats.length&&ai.depth&&ai.useTools?'Найденные по теме фрагменты получит '+(providers[providerId(ai)]?.label||ai.model):'';
  buttons()
 };
+function memoryNotice(){
+ if(!current?.ready)return '';
+ const ai=chatConfig(prefs.ai,chatModel.value),sources=[];
+ const count=Math.min(ai.historyDepth,current.chats[current.index]?.length||0);
+ if(count)sources.push('пар в истории: до '+count);
+ if(ai.depth&&ai.useTools&&current.chats.length>(current.index<0?0:1))sources.push('фрагменты других диалогов по запросу');
+ return sources.length?(providers[providerId(ai)]?.label||ai.model)+' · '+sources.join(', '):''
+}
 function text(tag,s,cls=''){
  const e=document.createElement(tag);e.className=cls;e.textContent=s;return e
 }
 function line(s,cls){thread.append(text('div',s,cls))}
 function buttons(){
  const ready=current?.ready&&!job;
+ const notice=memoryNotice();
+ if($('modelNotice').textContent!==notice)$('modelNotice').textContent=notice;
  for(const b of document.querySelectorAll('[data-life]'))b.disabled=!context||!!job;
  $('sendAI').disabled=!ready||!prompt.value.trim()||!!current.unsaved;
  $('stopAI').hidden=!job;$('sendAI').hidden=!!job;
@@ -61,7 +70,7 @@ function render(){
  if(!turns.length){
  line('О чём хотите спросить?','welcome');
  line('Например, «Какие аспекты важнее всего в этой карте?»','empty');
- line('Переписка хранится на этом компьютере без шифрования. Модель получает вопрос и расчёт карты.'+(prefs.ai.useTools&&prefs.ai.depth?' По теме вопроса возможен поиск во всех диалогах этого натива.':'')+(prefs.ai.useTools&&prefs.ai.allowLife?' Доступ к событиям разрешён.':''),'empty')
+ line('Переписка хранится на этом компьютере без шифрования. Модель получает вопрос и расчёт карты.'+(prefs.ai.historyDepth?' В следующих запросах учитываются последние пары вопросов и ответов (до '+prefs.ai.historyDepth+').':'')+(prefs.ai.useTools&&prefs.ai.depth?' По теме вопроса возможен поиск в других диалогах этого натива.':'')+(prefs.ai.useTools&&prefs.ai.allowLife?' Доступ к событиям разрешён.':''),'empty')
  }
  for(const t of turns){
  thread.append(text('small',t.date+' · '+t.mode));
@@ -152,7 +161,6 @@ $('sendAI').onclick=async()=>{
  try{
  const reply=await answer({ai,catalog:prefs.tools,mode:x.mode,history,chats:c.chats,question,data:{x,m,house,rules,descriptions:prefs.descriptions},manual:method.value,send,status,check,call,life});
  history.push({...reply,question,date,mode,model:ai.model});
- if(c===current)$('modelNotice').textContent='';
  if(c.index>=0)c.chats.splice(c.index,1);
  c.chats.unshift(history);c.index=0;task.question='';status('Сохранение…');await save(c)
  }catch(e){c.draft=question;status(e.message||String(e))}
