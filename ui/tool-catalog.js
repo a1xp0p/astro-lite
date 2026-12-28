@@ -36,6 +36,15 @@ export function emptyCatalog(saved={}){
 const normalize=s=>s.toLowerCase().replaceAll('ё','е').trim().replace(/\s+/g,' ');
 export function loadCatalog(saved){
  const catalog=emptyCatalog(saved);
+ // Убираем только прежние служебные строки, сохраняя правки и флаги методик.
+ for(const group of Object.values(catalog)){
+   group.items=group.items.map(item=>{
+     if(!/^(course1-|inna-syn-)/.test(item.id)||typeof item.algorithm!=='string')return item;
+     const algorithm=item.algorithm.replace('Сопоставь с вариантами курса. Чаша','Сопоставь с вариантами фигур. Чаша')
+       .replace(/(?:\r?\n){1,2}_(?:Методичка 1 курса, стр\. [\d, –]+|Основа — Инна, [^\r\n_]+)\._(?=\r?$)/gm,'');
+     return algorithm===item.algorithm?item:{...item,algorithm}
+   })
+ }
  const ids=new Set(Object.values(catalog).flatMap(g=>g.items.map(m=>m.id)));
  for(const [section,methods] of [['natal',natalMethods],['synastry',synastryMethods],['transit',transitMethods]]){
    const group=catalog[section];

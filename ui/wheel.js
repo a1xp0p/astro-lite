@@ -58,24 +58,24 @@ function spread(p,visible){
 
 // Как в ОтрисовкаКарты.ТаблицаСтихийИКрестов: индекс знака от Овна,
 // остаток по 4 задаёт стихию, по 3 — крест. На двойной карте берём натал.
-export function elementGrid(planets,asc,visible,labels=glyphs){
+export function elementGrid(planets,asc,visible,labels=glyphs,includeAsc=true){
  const cells=Array.from({length:4},()=>[[],[],[]]);
  function add(lon,value){
    const sign=Math.floor(((lon%360)+360)%360/30);
    cells[sign%4][sign%3].push(value);
  }
  planets.slice(0,10).forEach(([d],i)=>{if(!visible||visible[i])add(d,labels[i])});
- add(asc,'Asc');
+ if(includeAsc&&Number.isFinite(asc))add(asc,'Asc');
  return cells;
 }
 
-function paintElements(wheel,svg,planets,asc,visible,sectors){
- const cells=elementGrid(planets,asc,visible);
+function paintElements(wheel,svg,planets,asc,rules,sectors){
+ const cells=elementGrid(planets,asc,rules.visible,glyphs,rules.includeAscInElements);
  const units=s=>s==='Asc'?1.7:1;
  const weight=cell=>cell.reduce((n,s)=>n+units(s),0);
  const widths=[0,1,2].map(c=>Math.max(2,...cells.map(row=>weight(row[c]))));
  const total=widths.reduce((a,b)=>a+b);
- const g=svg(wheel,'g',{'aria-label':'Планеты и Asc по стихиям и крестам'});
+ const g=svg(wheel,'g',{'aria-label':rules.includeAscInElements===false?'Планеты по стихиям и крестам':'Планеты и Asc по стихиям и крестам'});
  const text=(x,y,s,size,font='Arial,sans-serif')=>svg(g,'text',{
    x:round(x),y,'font-size':round(size),'font-family':font,fill:'#091837'
  },s);
@@ -207,5 +207,5 @@ export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc
      label(layer,pos(display,radius+24),degrees(d,true),look.degree,'#215951')
    }
  }
- paintElements(wheel,svg,p,asc,rules.visible,sectors);
+ paintElements(wheel,svg,p,asc,rules,sectors);
 }

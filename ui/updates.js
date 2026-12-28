@@ -17,9 +17,10 @@ function requestRelease(){
  }
  return checking
 }
-export async function checkUpdates(manual=false){
+export async function checkUpdates(manual=false,fromMenu=false){
  if(downloading)return;
- const button=$('checkUpdates'),status=$('updateStatus');
+ const button=$('checkUpdates'),status=$(fromMenu?'checkMessage':'updateStatus');
+ if(fromMenu)$('checkDialog').showModal();
  if(manual){button.disabled=true;status.textContent='Проверяем GitHub…'}
  let release;
  try{release=await requestRelease()}
@@ -29,6 +30,7 @@ export async function checkUpdates(manual=false){
  }finally{if(manual)button.disabled=false}
  if(manual)status.textContent=release?'Доступна версия '+release[0]:'Установлена последняя версия.';
  if(!release)return;
+ $('checkDialog').close();
  const [version,name]=release,box=$('updateNotice'),go=$('downloadUpdate'),later=$('later');
  if(box.open||downloading)return;
  const portable=name.endsWith('Windows-x64-Portable.zip'),msi=name.endsWith('.msi');

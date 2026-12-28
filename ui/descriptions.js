@@ -82,10 +82,17 @@ export const descriptions=[[...course.planets,...legacy[0].slice(14)],course.asp
  course.elements,course.crosses,course.planetSigns,course.planetHouses,course.rulerHouses,course.pairs,
  course.cusps,course.questions,course.concepts,course.configs,course.figures];
 export function upgradeDescriptions(data){
- if(data.courseVersion)return;
- data.descriptions=descriptions.map((group,i)=>group.map((value,j)=>{
-   const saved=data.descriptions[i]?.[j];
-   return saved===undefined||saved===legacy[i]?.[j]?value:saved
- }));
- data.courseVersion=1
+ if(!data.courseVersion){
+   data.descriptions=descriptions.map((group,i)=>group.map((value,j)=>{
+     const saved=data.descriptions[i]?.[j];
+     return saved===undefined||saved===legacy[i]?.[j]?value:saved
+   }));
+   data.courseVersion=1
+ }
+ data.descriptions[0]=data.descriptions[0].map(text=>typeof text==='string'?text.replace(
+   'В пособии узлы связаны с кармическим опытом и затмениями.','Узлы связаны с кармическим опытом и затмениями.'):text);
+ data.descriptions[6]=data.descriptions[6]?.map(text=>typeof text==='string'?text
+   .replace(/ \n\nВ пособии на стр\. 43 повторён заголовок «Рыбы»\. Здесь запись отнесена к Раку по порядку знаков и указанным периодам\./,'')
+   .replace(/^Периоды по таблице курса, стр\. 47 — /,'Периоды — ')
+   .replace('В пособии нет отдельной трактовки этого положения.','Отдельной трактовки этого положения нет.'):text);
 }

@@ -516,3 +516,13 @@ svg.chainMap{width:100%;height:auto;max-width:420px;margin:0 auto 8px}
 #telegramNews{padding:2px;border:0;border-radius:50%;flex:none}
 #telegramNews svg{display:block;width:30px;height:30px}
 #telegramNews:hover{filter:brightness(1.16)}
+
+.aboutGroup{position:relative}
+#aboutMenu{position:absolute;top:calc(100% + 5px);left:0;z-index:1000;background:var(--paper);padding:5px;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px #142f4030;width:max-content}
+#aboutMenu button{display:block;width:100%;text-align:left;color:var(--ink);border:0;padding:9px 14px}
+#aboutMenu button:is(:hover,:focus-visible){background:#e2eee9}
+#aboutDialog{width:min(590px,94vw);max-height:90vh;overflow:auto}
+#aboutDialog article,#checkMessage{padding:0 20px 10px;line-height:1.5}
+#aboutDialog h3{margin:16px 0 6px;color:#175949}
+#aboutDialog p{margin:8px 0}
+#checkDialog{width:min(430px,94vw)}

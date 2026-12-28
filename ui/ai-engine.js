@@ -40,7 +40,7 @@ export function chartTables(x,m,house,rules){
  }
  lines.push('','Стихии и кресты ①');
  row('Стихия','Кардинальный','Фиксированный','Мутабельный');
- elementGrid(m.planets,m.asc,rules.visible,names).forEach((cells,i)=>
+ elementGrid(m.planets,m.asc,rules.visible,names,rules.includeAscInElements).forEach((cells,i)=>
  row(['Огонь','Земля','Воздух','Вода'][i],...cells.map(c=>c.join(', ')||'—')));
  return lines.join('\n')
 }

@@ -105,7 +105,7 @@ export function chartJSON(x,m,house,rules){
    synastry:x.mode==='synastry'&&m.synastry?relationshipData(m,rules):undefined,
    aspects:m.aspects.map(([i,j,k,o,a])=>[names[i],names[j],aspects[k],k,round(o),a?'сходящийся':'расходящийся']),
    receptions:rules.receptions?m.receptions?.map(([i,j])=>[names[i],names[j]]):undefined,
-   elements:elementGrid(m.planets,m.asc,rules.visible,names)}
+   elements:elementGrid(m.planets,m.asc,rules.visible,names,rules.includeAscInElements)}
 }
 
 // All edges are already calculated with the user's orbs. Never combine rings.

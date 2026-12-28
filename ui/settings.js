@@ -15,7 +15,7 @@ import {config,connection,validateAI} from './ai-settings.js';
 const defaults={ai:config,tools:loadCatalog(),
  version:4,linkDirections:true,cities:{},system:'placidus',origin:'asc',
  synastryAries:true,chartData:{chains:true,speed:true,speedUnit:'degrees',dignities:true},
- rules:{visible:names.map((_,i)=>i!==11),enabled:names.map((_,i)=>i<10),receptions:true,common:orbDefaults.map(()=>angles.map(()=>0)),orbs:planetDefaults},
+ rules:{visible:names.map((_,i)=>i!==11),enabled:names.map((_,i)=>i<10),receptions:true,includeAscInElements:true,common:orbDefaults.map(()=>angles.map(()=>0)),orbs:planetDefaults},
  look:{inner:200,outer:360,planet:30,double:26,degree:14,sign:100,house:15,line:1,signColors:defaultSignColors,aspectColors:defaultAspectColors,colors:['#f7d4d6','#cbe8bc','#fbf7c6','#ddf6fd']},
  descriptions,courseVersion:1
 };
@@ -69,6 +69,7 @@ function normalizePreferences(data){
      data.version=4
    }
    extendRules(data.rules);
+   data.rules.includeAscInElements??=defaults.rules.includeAscInElements;
    extendBodies(data.descriptions[0],descriptions[0]);
    upgradeDescriptions(data);
    data.look.signColors??=[...defaultSignColors];
@@ -284,7 +285,9 @@ function render(i,kind){
     field('Начало карты',select(draft,'origin',{asc:'От Асцендента',aries:'От 0° Овна'}),'Выбранная точка располагается слева. Поворот не меняет расчёт долгот и домов.'),
     toggle(draft,'synastryAries','Автоматически строить синастрические карты от 0 градусов Овна'))
  }else if(i===11){
-   box.append(toggle(draft.chartData,'chains','Цепочки по диспозиции'),
+   box.append(toggle(r,'includeAscInElements','Учитывать Asc при построении блока «Стихии и Кресты»'),
+     el('small','На двойной карте учитывается Asc натала. Настройка также действует в таблицах и данных для ИИ.'),
+     toggle(draft.chartData,'chains','Цепочки по диспозиции'),
      toggle(draft.chartData,'speed','Скорость планет'),
      field('Единицы скорости',select(draft.chartData,'speedUnit',{degrees:'Градус в сутки',percent:'Процент от средней'}),
        '100% — средняя скорость тела по модулю. Минус означает ретроградное движение. Для оси Вертекса всегда показаны градусы в сутки.'),
@@ -367,6 +370,20 @@ export function setupSettings(apply,guard,getChart){
  entry(tree,12);
  const feedbackDialog=$('feedbackDialog');
  feedback(feedbackDialog);
+ const toggle=$('aboutToggle'),menu=$('aboutMenu');
+ function showMenu(open){
+   menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open))
+ }
+ toggle.onclick=()=>showMenu(menu.hidden);
+ menu.addEventListener('click',()=>{showMenu(false);toggle.focus()},true);
+ document.addEventListener('click',e=>{if(!toggle.parentElement.contains(e.target))showMenu(false)});
+ toggle.parentElement.addEventListener('focusout',e=>{if(e.relatedTarget&&!toggle.parentElement.contains(e.relatedTarget))showMenu(false)});
+ document.addEventListener('keydown',e=>{
+   if(e.key==='Escape'&&!menu.hidden){showMenu(false);toggle.focus()}
+ });
+ $('aboutTitle').textContent='О программе · '+document.title;
+ $('aboutOpen').onclick=()=>$('aboutDialog').showModal();
+ $('updateOpen').onclick=()=>checkUpdates(true,true);
  $('feedbackOpen').onclick=()=>feedbackDialog.showModal();
  $('feedbackClose').onclick=()=>feedbackDialog.close();
  const check=button('Проверить обновления',()=>checkUpdates(true));
@@ -375,14 +392,17 @@ export function setupSettings(apply,guard,getChart){
  tree.append(check,status);
  $('settings').onclick=()=>{
    prefsTouched=false;draft=structuredClone(prefs);$('workspace').hidden=true;$('preferences').hidden=false;
-   for(const b of document.querySelectorAll('header button'))b.disabled=!['feedbackOpen','telegramNews'].includes(b.id);
+   for(const b of document.querySelectorAll('header button'))b.disabled=!b.closest('.aboutGroup')&&b.id!=='telegramNews';
    $('settings').classList.add('on');$('prefError').textContent='';render(0)
  };
  $('cancelPrefs').onclick=close;
  $('defaultPrefs').onclick=()=>{
    const def=structuredClone(defaults);
    if(section===0){draft.system=def.system;draft.origin=def.origin;draft.synastryAries=def.synastryAries}
-   if(section===11)draft.chartData=def.chartData;
+   if(section===11){
+     draft.chartData=def.chartData;
+     draft.rules.includeAscInElements=def.rules.includeAscInElements
+   }
    if(section===1)Object.assign(draft.rules,{visible:def.rules.visible,enabled:def.rules.enabled,receptions:true});
    if(section===2){draft.linkDirections=true;Object.assign(draft.rules,{orbs:def.rules.orbs,common:def.rules.common})}
    if(section===3)draft.look=def.look;
