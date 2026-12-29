@@ -38,13 +38,23 @@
 
 **Через Терминал**
 
-Чтобы снять метку карантина только с Astro Lite и файлов внутри приложения, выполните команду в Терминале.
+Чтобы снять метку карантина с Astro Lite, выполните **одну команду**. Выберите её по расположению распакованного приложения, а не ZIP-архива.
+
+**Если Astro Lite.app ещё в «Загрузках»** (`~/Downloads`)
+
+```sh
+xattr -dr com.apple.quarantine ~/Downloads/Astro\ Lite.app
+```
+
+После этого перенесите Astro Lite.app в «Программы».
+
+**Если Astro Lite.app уже в «Программах»** (`/Applications`)
 
 ```sh
 xattr -dr com.apple.quarantine "/Applications/Astro Lite.app"
 ```
 
-Затем снова откройте Astro Lite двойным нажатием в Finder.
+В обоих случаях откройте Astro Lite двойным нажатием в «Программах».
 
 ### Обновление Windows Portable
 
