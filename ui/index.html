@@ -2,7 +2,7 @@
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Astro Lite 0.9.2</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
+<title>Astro Lite 1.0.0</title><link rel="stylesheet" href="lite.css"><script type="module" src="lite.js"></script>
 </head><body>
 <header><button id="new">＋ Новая карта</button><button id="library">Мои карты</button><button id="settings">Настройки</button><div class="aboutGroup">
  <button id="aboutToggle" aria-expanded="false" aria-controls="aboutMenu">О программе ▾</button>
@@ -12,6 +12,7 @@
   <button id="aboutOpen">О программе</button>
  </div>
 </div>
+<button id="practice" title="Календарь, прогнозы, традиционные методы и поиск">Проф. практика</button>
 <div id="modes" role="group" aria-label="Вид карты"><button data-mode="natal" class="on">Натал</button><button data-mode="synastry">Синастрия</button><button data-mode="transit">Транзит</button><button data-mode="direction">Дирекция</button><button data-mode="solar">Соляр</button></div>
 <button id="telegramNews" title="Новости Astro Lite в Telegram" aria-label="Новости Astro Lite в Telegram">
 <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#229ed9"/><path fill="white" d="M6 15.4 24 8q1.3-.5 1 1L22 24q-.3 1.4-1.6.6l-7-5.2 7.3-7.2q.4-.6-.3-.3L10.8 18 6 16.5q-1-.5 0-1.1Z"/></svg></button>
@@ -23,7 +24,7 @@
 <form id="editor">
 <fieldset id="birth">
 <label>Имя или название<input id="name" maxlength="90" placeholder="Без названия"></label>
-<div class="pair"><label>Дата<input type="date" id="date" required min="1799-12-31" max="2041-01-01"></label><label>Время<input type="time" step="1" required id="time"></label></div>
+<div class="pair"><label>Дата<input type="date" id="date" required min="1799-12-31" max="2041-01-01"></label><label>Время<input type="time" step="1" required id="time" title="Если время неизвестно, очистите поле и откройте «Проф. практика»"></label></div>
 <div class="field"><label>Место рождения<input id="place" autocomplete="off" placeholder="Город или посёлок"></label>
 <div id="hits" hidden></div></div>
 <div id="region"></div>
@@ -40,7 +41,7 @@
 <button type="button" id="solarReset">Вернуть место рождения</button>
 </fieldset>
 <fieldset id="target" hidden disabled>
-<div class="pair"><label>Дата расчёта<input type="date" id="onDate" required></label><label>Время<input type="time" required id="onTime"></label></div>
+<div class="pair"><label>Дата расчёта<input type="date" id="onDate" required></label><label>Время<input type="time" required step="1" id="onTime"></label></div>
 <label>Сдвиг от UTC, часы<input id="onOffset" type="number" step="any" min="-24" max="24" required></label>
 <button type="button" id="now">Сейчас</button>
 <small id="rule"></small>
@@ -57,7 +58,13 @@
 </div>
 <div id="toolbar"><button id="minus" title="Уменьшить">−</button><button id="fit" title="По размеру окна">100%</button><button id="plus" title="Увеличить">+</button></div>
 </aside>
-<section id="center"><button id="expand" hidden aria-label="Показать левую панель">→</button><div id="viewport"><svg id="wheel" viewBox="0 0 850 850" aria-label="Зодиакальный круг"></svg></div></section>
+<section id="center"><button id="expand" hidden aria-label="Показать левую панель">→</button><div id="viewport"><svg id="wheel" viewBox="0 0 850 850" aria-label="Зодиакальный круг"></svg></div>
+<label id="aspectControl" hidden>Аспектация
+<select id="aspectFlow" title="Стрелка направлена от движущегося круга к фиксированному. Меняет круг, таблицу и график.">
+<option value="21">② → ①</option><option value="12">① → ②</option>
+<option value="11">① → ①</option><option value="22">② → ②</option>
+<option value="all">Все аспекты</option></select></label></section>
+<div id="objectMenu" role="menu" hidden><button role="menuitem" id="objectText">Описание</button><button role="menuitem" id="objectGraph">График</button><button role="menuitem" id="objectLoop" hidden>Ретро-петля</button></div>
 <aside id="right">
 <div id="rightTabs" role="tablist" aria-label="Правая панель">
 <button id="chatTab" role="tab" aria-selected="true" aria-controls="chatPanel">ИИ</button>
@@ -79,7 +86,7 @@
 <div id="aiStatus" role="status"></div><button id="retrySave" hidden>Повторить сохранение</button>
 <div class="chatHead"><select id="method" aria-label="Инструмент ИИ"></select><button id="showTables" title="Таблицы карты для ИИ">Таблицы</button></div>
 <textarea id="prompt" maxlength="16000" aria-label="Сообщение" placeholder="Напишите сообщение…"></textarea>
-<div class="chatHead"><small>Shift + Enter · новая строка</small><button id="sendAI" class="primary" disabled>Отправить</button><button id="stopAI" hidden>Стоп</button></div>
+<div class="chatHead"><button id="aiLog">Журнал</button><small title="Новая строка">Shift + Enter</small><button id="sendAI" class="primary" disabled>Отправить</button><button id="stopAI" hidden>Стоп</button></div>
 </section>
 <section id="dataPanel" role="tabpanel" aria-labelledby="dataTab" hidden>
 <div id="summary"></div><nav aria-label="Таблицы карты"><button class="on">Планеты</button><button>Дома</button><button>Аспекты</button><button>Рецепции</button><button hidden>Планеты ²</button><button hidden>Дома ²</button><button hidden>Цепочки по диспозиции</button></nav>
@@ -104,12 +111,10 @@
  <div class="chatHead"><h2 id="aboutTitle">О программе</h2><form method="dialog"><button>Закрыть</button></form></div>
  <article>
   <h3>Справочные данные</h3>
-  <p>Справочные данные Astro Lite подготовлены по материалам двух астрологических школ.</p>
-  <p><strong>Школа классической астрологии «Дараган-центр»</strong> в Краснодаре работает с 2019 года под руководством Инны Торжинской. Здесь изучают натальную астрологию, совместимость и методы прогнозирования.</p>
-  <p><strong>Онлайн-школа астрологии Светланы Добросоцкой</strong> ведёт трёхступенчатое обучение от основ практической астрологии до профессионального консультирования.</p>
+  <p>Справочные данные Astro Lite собраны из открытых источников.</p>
   <h3>Отказ от ответственности</h3>
   <p>Программа предназначена для справочных и образовательных целей. Трактовки, прогнозы и ответы ИИ могут содержать ошибки. Они не гарантируют наступления событий и не заменяют консультаций врача, юриста, финансового консультанта или других специалистов.</p>
-  <p>Вы самостоятельно принимаете решения и отвечаете за их последствия. В пределах, допускаемых законом, ни разработчик, ни указанные школы не несут ответственности за использование программы, принятые на основе её данных жизненные решения и возможные убытки.</p>
+  <p>Вы самостоятельно принимаете решения и отвечаете за их последствия. В пределах, допускаемых законом, разработчик не несёт ответственности за использование программы, принятые на основе её данных жизненные решения и возможные убытки.</p>
  </article>
 </dialog>
 <dialog id="checkDialog" aria-labelledby="checkTitle">
@@ -141,6 +146,13 @@
  <label id="titleField" hidden>Название копии<input id="copyTitle" maxlength="120" autocomplete="off"></label>
  <p id="saveProblem" role="alert"></p>
  <div class="saveActions"><button id="saveBefore" class="primary">Сохранить</button><button id="discardBefore">Не сохранять</button><button id="cancelBefore" autofocus>Отмена</button></div>
+</dialog>
+<dialog id="aiJournal">
+<div class="chatHead"><strong>Журнал ИИ</strong><button id="closeJournal" aria-label="Закрыть">×</button></div>
+<p>Последние 5 разборов на этом устройстве. Вопросы, ответы и данные карт не записываются.</p>
+<select id="journalList" aria-label="Разбор"></select>
+<pre id="journalText"></pre>
+<div class="chatHead"><button id="copyJournal">Копировать</button><small id="journalStatus" role="status"></small><button id="clearJournal">Очистить</button></div>
 </dialog>
 <dialog id="tablesDialog"><div class="chatHead"><strong>Таблицы карты для ИИ</strong><button id="closeTables" aria-label="Закрыть">×</button></div><label class="toggle"><input id="rawChart" type="checkbox">Показать данные карты в JSON</label><pre id="tableText"></pre></dialog>
 <dialog id="life">

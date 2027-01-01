@@ -81,7 +81,7 @@ async fn complete(u: Url, auth: bool, timeout: u64, body: Value) -> Result<Value
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .no_proxy()
-        .timeout(Duration::from_secs(timeout.clamp(5, 1200)))
+        .timeout(Duration::from_secs(timeout.clamp(5, 7200)))
         .build()
         .map_err(|_| "Не удалось создать клиент HTTP")?;
     let responses = u.path().trim_end_matches('/').ends_with("/responses");
@@ -115,7 +115,13 @@ async fn complete(u: Url, auth: bool, timeout: u64, body: Value) -> Result<Value
         return Err(format!("HTTP {code}. {hint}."));
     }
     let mut data = Vec::new();
-    while let Some(c) = r.chunk().await.map_err(|_| "Соединение прервано")? {
+    while let Some(c) = r.chunk().await.map_err(|e| {
+        if e.is_timeout() {
+            "Время ожидания ответа истекло"
+        } else {
+            "Соединение прервано"
+        }
+    })? {
         if data.len() + c.len() > 4_000_000 {
             return Err("Слишком большой ответ".into());
         }
@@ -131,7 +137,7 @@ async fn complete(u: Url, auth: bool, timeout: u64, body: Value) -> Result<Value
         return Err("Провайдер не вернул сообщение Chat Completions".into());
     }
     Ok(
-        json!({"content":m["content"],"tool_calls":m["tool_calls"],"usage":response["usage"],"reasoning_content":m["reasoning_content"],"truncated":response["choices"][0]["finish_reason"]=="length"}),
+        json!({"content":m["content"],"tool_calls":m["tool_calls"],"usage":response["usage"],"reasoning_content":m["reasoning_content"],"finish":response["choices"][0]["finish_reason"],"truncated":response["choices"][0]["finish_reason"]=="length"}),
     )
 }
 
@@ -163,7 +169,7 @@ fn parse_responses(response: &Value) -> Result<Value, String> {
         }
     }
     Ok(
-        json!({"content":texts.join("\n"),"tool_calls":calls,"replay":replay,"usage":response["usage"],"truncated":response["status"]=="incomplete"}),
+        json!({"content":texts.join("\n"),"tool_calls":calls,"replay":replay,"usage":response["usage"],"finish":response["incomplete_details"]["reason"],"truncated":response["status"]=="incomplete"}),
     )
 }
 

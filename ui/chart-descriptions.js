@@ -36,7 +36,11 @@ export function chartDescription(k,i,map,desc,house){
    const [a,b,angle]=map.aspects[i];
    add(1,angles.indexOf(angle));
    const pair=titles[9].indexOf(names[Math.min(a,b)]+' — '+names[Math.max(a,b)]);
-   if(pair>=0&&!map.outer)add(9,pair,titles[9][pair],pairText(desc[9][pair],angle));
+   if(pair>=0&&(!map.outer||angle===0)){
+     const label=titles[9][pair]+(map.outer?' · общая трактовка пары':'');
+     add(9,pair,label,pairText(desc[9][pair],angle));
+     if(angle===0&&blocks.length>1)blocks.unshift(blocks.pop())
+   }
    if(!map.outer&&angle===0&&(a===0||b===0))add(12,4);
    if(!map.outer){
      const seen=new Set();

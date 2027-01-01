@@ -9,6 +9,66 @@ const $=id=>document.getElementById(id),{invoke}=window.__TAURI__.core;
 const cache=new Map(),thread=$('thread'),prompt=$('prompt'),picker=$('dialogs'),method=$('method');
 const chatModel=$('chatModel');
 let current,context,job;
+const journalKey='astro.ai.journal.v1',journal=$('aiJournal'),list=$('journalList'),output=$('journalText');
+let records=[],volatile=false;
+try{
+ const saved=JSON.parse(localStorage.getItem(journalKey));
+ if(Array.isArray(saved))records=saved.filter(r=>typeof r?.title==='string'&&Array.isArray(r.lines)).slice(0,5)
+}catch{volatile=true}
+function showRecord(){
+ output.textContent=records[list.selectedIndex]?.lines.join('\n')||'Записей пока нет';
+ output.scrollTop=output.scrollHeight;
+ $('copyJournal').disabled=!records.length;
+ $('journalStatus').textContent=volatile?'Изменения только в памяти':''
+}
+function refreshJournal(){
+ list.replaceChildren(...records.map((r,i)=>new Option(r.title,String(i))));
+ $('clearJournal').disabled=!!job||!records.length;
+ showRecord()
+}
+function persistJournal(){
+ try{localStorage.setItem(journalKey,JSON.stringify(records));volatile=false}catch{volatile=true}
+}
+$('aiLog').onclick=()=>{journal.showModal();refreshJournal()};
+$('closeJournal').onclick=()=>journal.close();
+list.onchange=showRecord;
+$('clearJournal').onclick=()=>{records=[];persistJournal();refreshJournal()};
+$('copyJournal').onclick=async()=>{
+ try{await navigator.clipboard.writeText(list.selectedOptions[0].text+'\n'+output.textContent);$('journalStatus').textContent='Скопировано'}
+ catch{$('journalStatus').textContent='Выделите текст и нажмите Ctrl+C'}
+};
+// Передаём только служебные события. Не сохраняем содержимое запросов и ответов API.
+function startJournal(ai){
+ const start=Date.now(),record={title:new Date(start).toLocaleString('ru-RU')+' · '+(providers[providerId(ai)]?.label||'Своя модель'),lines:[]};
+ records.unshift(record);records.length=Math.min(5,records.length);
+ function log(message){
+   record.lines.push('+'+((Date.now()-start)/1000).toFixed(2)+' с · '+message);
+   if(record.lines.length>2200)record.lines.splice(1,1);
+   persistJournal();
+   if(journal.open&&list.selectedIndex===0)showRecord()
+ }
+ log('Лимиты · '+ai.timeout+' с · '+ai.tokens+' токенов · запросов '+(ai.useTools?ai.rounds:1));
+ return log
+}
+function failureReason(e){
+ const s=String(e?.message||e);
+ const code=s.match(/^HTTP (\d{3})\./);
+ if(code)return 'HTTP '+code[1]+' · '+({'401':'проверьте ключ','403':'нет доступа','429':'лимит провайдера','400':'проверьте модель, контекст и лимиты','422':'проверьте параметры запроса','404':'проверьте адрес модели'}[code[1]]||'ошибка API');
+ const reasons=[
+   [/время ожидания|время разбора/i,'истекло время ожидания'],
+   [/лимит токенов ответа/i,'исчерпан лимит токенов'],
+   [/лимит вызовов|лимита вызовов/i,'исчерпан лимит вызовов или токенов'],
+   [/DSML/,'некорректная команда DSML'],
+   [/API-ключ|ключа/,'ошибка ключа API'],
+   [/соединение|подключиться/i,'ошибка соединения'],
+   [/JSON/,'неверный JSON'],
+   [/Нет текста/,'пустой ответ'],
+   [/идентификатор вызова|список инструментов/,'ошибка формата вызова'],
+   [/слишком большой ответ/i,'слишком большой ответ'],
+   [/не вернул сообщение|поля output/,'неверная структура ответа']
+ ];
+ return reasons.find(([pattern])=>pattern.test(s))?.[1]||'сбой обработки ответа'
+}
 export function editingChat(){return !!job || !!prompt.value.trim() || [...cache.values()].some(c=>c.unsaved||c.deleting)}
 function resetModel(){
  if(current)current.override=null;
@@ -155,7 +215,7 @@ $('sendAI').onclick=async()=>{
  const ai=chatConfig(prefs.ai,chatModel.value);
  if(!ai.model.trim()){$('aiModel').click();return}
  const c=current,question=prompt.value.trim(),{m,house}=context,x=structuredClone(context.x);
- const task=job={owner:c,question};
+ const task=job={owner:c,question},log=startJournal(ai);
  const history=c.chats[c.index]||[],date=new Date().toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
  const mode=({natal:'Натал',solar:'Соляр',direction:'Дирекция',transit:'Транзит',synastry:'Синастрия'})[x.mode]+(x.mode==='synastry'?'':x.second?' · '+x.second.date.replace('T',' '):'');
  const status=(s,progress)=>{
@@ -175,18 +235,22 @@ $('sendAI').onclick=async()=>{
    if(!profile)return [];
    if(kind==='events')return profile.events.slice(offset,offset+10).map(({start,end,house,title,note})=>({start,end,house,title,note:note?.slice(0,600)}));
    const signature=JSON.stringify([profile.events.map(e=>[e.start,e.end,e.house,e.title,e.note]),x.input.system,x.input.zone,x.input.offset,
-     {visible:rules.visible,enabled:rules.enabled,receptions:rules.receptions,common:rules.common,orbs:rules.orbs}]);
+     {visible:rules.visible,enabled:rules.enabled,receptions:rules.receptions,common:rules.common,orbs:rules.orbs,movingOrb:1}]);
    const match=profile.results.find(t=>upgradeSignature(t.signature)===signature);
    return (match?.links??[]).slice(offset,offset+10).map(({planet,house,sphere,basis})=>({planet,house,sphere,basis:basis?.slice(0,500)}))
  };
  c.draft='';render();
  try{
- const reply=await answer({ai,catalog:prefs.tools,mode:x.mode,history,chats:c.chats,question,data:{x,m,house,rules,descriptions:prefs.descriptions},manual:method.value,send,status,check,call,life});
+ const reply=await answer({ai,log,catalog:prefs.tools,mode:x.mode,history,chats:c.chats,question,data:{x,m,house,rules,descriptions:prefs.descriptions},manual:method.value,send,status,check,call,life});
  history.push({...reply,question,date,mode,model:ai.model});
  if(c.index>=0)c.chats.splice(c.index,1);
  c.chats.unshift(history);c.index=0;task.question='';status('Сохранение…');await save(c)
- }catch(e){c.draft=question;status(e.message||String(e))}
- finally{job=null;if(current===c){render();prompt.focus()}else buttons()}
+ log(c.unsaved?'Ошибка сохранения · ответ только в памяти':'Ответ сохранён')
+ }catch(e){
+   log(task.cancelled?'Остановлено пользователем':'Ошибка · '+failureReason(e));
+   c.draft=question;status((e.message||String(e))+' · См. «Журнал»')
+ }
+ finally{job=null;$('clearJournal').disabled=!records.length;if(current===c){render();prompt.focus()}else buttons()}
 }
 $('showTables').onclick=()=>{
  if(!context)return;

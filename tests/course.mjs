@@ -70,3 +70,17 @@ test('Клик по карте учитывает выбранный круг, �
  assert.match(read(5,0)[2].label,/Венера/);
  assert.equal(read(2,0).length,2)
 })
+
+import {conjunctions} from '../ui/wheel.js';
+test('Соединения объединяются по цепочке, через 0° и с учётом номера круга',()=>{
+ const p=[[359],[1],[5],[90],[90]],outer={planets:[[4],[7]]};
+ assert.deepEqual(conjunctions([[0,1,0],[3,4,0],[1,2,0],[2,3,90]],p),[
+   {start:90,span:0,indices:[1]},{start:359,span:6,indices:[0,2]}]);
+ assert.equal(conjunctions([[0,1,0],[1,0,0]],p,outer).length,2);
+ assert.equal(conjunctions([[0,1,0],[1,0,0],[0,0,0]],p,outer).length,1);
+ for(const ring of [null,outer]){
+   const blocks=chartDescription(2,0,{planets:p,outer:ring,aspects:[[1,0,0]]},descriptions);
+   assert.match(blocks[0].value,/СОЕДИНЕНИЕ/);
+   assert.doesNotMatch(blocks[0].value,/НАПРЯЖ[ЕЁ]ННЫЕ АСПЕКТЫ/)
+ }
+})

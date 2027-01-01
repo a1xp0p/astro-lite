@@ -102,6 +102,30 @@ function paintElements(wheel,svg,planets,asc,rules,sectors){
  });
 }
 
+// Объединяем по телам и кругам, а не по близости нарисованных значков.
+export function conjunctions(aspects,p,outer){
+ const sets=[];
+ aspects.forEach(([i,j,k,,,left=0,right=outer?1:0],n)=>{
+   if(k!==0)return;
+   const points=new Map([[left+'-'+i,(left?outer.planets:p)[i][0]],[right+'-'+j,(right?outer.planets:p)[j][0]]]);
+   const indices=[n];
+   for(let z=sets.length-1;z>=0;z--){
+     const part=sets[z];
+     if(![...part.points.keys()].some(key=>points.has(key)))continue;
+     for(const [key,d] of part.points)points.set(key,d);
+     indices.push(...part.indices);sets.splice(z,1)
+   }
+   sets.push({points,indices})
+ });
+ return sets.map(({points,indices})=>{
+   // Разрез по наибольшему промежутку сохраняет группы на границе Рыб и Овна.
+   const ds=[...points.values()].sort((a,b)=>a-b);
+   let start=ds[0],gap=start+360-ds.at(-1);
+   for(let i=1;i<ds.length;i++)if(ds[i]-ds[i-1]>gap){gap=ds[i]-ds[i-1];start=ds[i]}
+   return {start,span:360-gap,indices:indices.sort((a,b)=>a-b)}
+ })
+}
+
 export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc=h[0]},prefs,current){
  wheel.setAttribute('viewBox',current?'-90 -90 1030 1030':'0 0 850 850');
  const {look,rules}=prefs,{inner,outer:edge,colors:sectors,signColors=defaultSignColors}=look;
@@ -156,14 +180,20 @@ export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc
  houseLayer(h,false);
  if(outer?.houses)houseLayer(outer.houses,true);
  if(outer)ring(wheel,center,middle,'none','#bbb',1);
- aspects.forEach(([i,j,k,orb],n)=>{
-   const g=group('2-'+n),a=pos(p[i][0],inner),b=pos((outer?.planets??p)[j][0],inner);
+ aspects.forEach(([i,j,k,orb,,left=0,right=outer?1:0],n)=>{
+   if(k===0)return;
+   const g=group('2-'+n),a=pos((left?outer.planets:p)[i][0],inner),b=pos((right?outer.planets:p)[j][0],inner);
    const [fallback,dash,symbol]=styles[k];
    const ink=look.aspectColors?.[aspectIndex.indexOf(String(k))]??fallback;
    const limit=outer?2:8;
    const opacity=round(.25+.65*(1-Math.min(limit,Math.round(orb*100)/100)/limit));
    line(g,a,b,'transparent',10);
    line(g,a,b,ink,look.line,dash?{opacity,'stroke-dasharray':dash}:{opacity});
+   if(aspects[n].length>5&&left!==right&&Math.hypot(b[0]-a[0],b[1]-a[1])>42){
+     const x=a[0]+.68*(b[0]-a[0]),y=a[1]+.68*(b[1]-a[1]);
+     const angle=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
+     svg(g,'path',{d:'M -6 -4 L 2 0 L -6 4',transform:'translate('+x+' '+y+') rotate('+angle+')',fill:'none',stroke:ink,'stroke-width':1.7,'stroke-linecap':'round'})
+   }
    if(symbol)label(g,[(a[0]+b[0])/2,(a[1]+b[1])/2],symbol,14,ink,'serif',halo);
  });
  receptions.forEach(([i,j],n)=>{
@@ -196,6 +226,22 @@ export function paint(wheel,svg,{planets:p,houses:h,aspects,receptions,outer,asc
  }
  planetLayer(p,false);
  if(outer)planetLayer(outer.planets,true);
+ // Обводка идёт по истинным долготам. Клик доступен и при точном совпадении точек.
+ for(const {start,span,indices} of conjunctions(aspects,p,outer)){
+   const g=svg(wheel,'g',{'data-key':'2-'+indices[0],'data-pairs':indices.join(' '),class:'conjunction'});
+   const ink=look.aspectColors?.[0]??styles[0][0],r=7,end=start+span;
+   const attrs={fill:ink,'fill-opacity':.10,stroke:ink,'stroke-width':Math.max(1.6,look.line),'pointer-events':'all'};
+   if(span<.05){
+     const [cx,cy]=pos(start+span/2,inner);
+     svg(g,'circle',{cx,cy,r,...attrs})
+   }else{
+     const hi=inner+r,lo=inner-r,big=span>180?1:0;
+     const d=['M',pair(pos(start,hi)),'A',hi,hi,0,big,0,pair(pos(end,hi)),
+       'A',r,r,0,0,0,pair(pos(end,lo)),'A',lo,lo,0,big,1,pair(pos(start,lo)),
+       'A',r,r,0,0,0,pair(pos(start,hi)),'Z'].join(' ');
+     svg(g,'path',{d,...attrs})
+   }
+ }
  if(current){
    const layer=svg(wheel,'g',{'aria-label':'Текущие транзиты','pointer-events':'none'});
    const radius=edge+108;

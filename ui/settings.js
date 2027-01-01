@@ -6,7 +6,8 @@ const {invoke}=window.__TAURI__.core;
 const $=id=>document.getElementById(id);
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
 function button(label,fn,cls=''){const b=el('button',label,cls);b.type='button';b.onclick=fn;return b}
-export const systems={placidus:'Плацидус',koch:'Кох',equal:'Равнодомная',whole:'Целый знак'};
+import {classical} from './dignities.js';
+export const systems={placidus:'Плацидус',koch:'Кох',regio:'Региомонтан',equal:'Равнодомная',whole:'Целый знак'};
 const [orbDefaults,planetDefaults]=await invoke('orb_defaults');
 const oldOrbDefaults=[orbDefaults[0],orbDefaults[1],orbDefaults[1],orbDefaults[3]];
 import {loadCatalog,kinds} from './tool-catalog.js';
@@ -47,7 +48,7 @@ export function extendRules(rules){
 }
 export async function readPrefs(){
  const data=await invoke('preferences');
- if(data)prefs=normalizePreferences(data)
+ if(data)prefs=normalizePreferences(data);classical(prefs.rules.traditional)
 }
 function normalizePreferences(data){
    if(data.version===1){
@@ -219,7 +220,7 @@ function orbs(box,r){
      link.append(toggle,'Использовать орбисы транзитов, как в 1С')
    }
    const idx=k===3&&draft.linkDirections?1:k;
-   const hint='Для каждого аспекта берётся большее из двух значений тел. Если заполнено только одно, действует оно. Если обе ячейки пусты или равны нулю, действует резервный допуск.';
+   const hint=k===3?'Для аспекта к натальной планете берётся только орбис дирекционной планеты. Пустая ячейка или ноль включает резервный допуск.':k===1?'Для аспекта к натальной планете берётся только орбис транзитной планеты. Пустая ячейка или ноль включает резервный допуск.':'Для каждого аспекта берётся большее из двух значений тел. Если заполнено только одно, действует оно. Если обе ячейки пусты или равны нулю, действует резервный допуск.';
    function cell(row,j,label,placeholder){
      const e=input(row,j,'number',label+' · '+aspects[angles[j]],0,15);
      e.disabled=k!==idx;e.required=false;e.placeholder=String(placeholder);
@@ -281,6 +282,19 @@ function render(i,kind){
  box.append(el('small',i===10?'Настройки  /  Инструменты ИИ':i<4||i===11?'Настройки  /  Карты':i>=8&&i<=12?'Настройки':'Настройки  /  Справочники'),el('h2',i===10?kinds[kind]:groups[i]));
  const r=draft.rules,l=draft.look;
  if(i===0){
+   const profile=button(r.traditional?'Вернуть предыдущий профиль':'Включить традиционный профиль',()=>{
+     if(r.traditional){
+       const old=draft.previousSky||defaults;
+       draft.system=old.system;
+       for(const key of ['visible','enabled'])r[key]=[...old.rules[key]];
+       delete draft.previousSky;r.traditional=false
+     }else{
+       draft.previousSky={system:draft.system,rules:{visible:[...r.visible],enabled:[...r.enabled]}};
+       draft.system='whole';r.visible=names.map((_,j)=>j<7);r.enabled=[...r.visible];r.traditional=true
+     }
+     render(0)
+   });
+   box.append(profile,el('small','Семь планет, классические управители и целые знаки. Систему домов и дополнительные точки можно изменить ниже и в разделе планет. Возврат восстановит прежний набор и систему домов.'));
    box.append(field('Система домов',select(draft,'system',systems),'Применяется при построении и открытии карт.'),
     field('Начало карты',select(draft,'origin',{asc:'От Асцендента',aries:'От 0° Овна'}),'Выбранная точка располагается слева. Поворот не меняет расчёт долгот и домов.'),
     toggle(draft,'synastryAries','Автоматически строить синастрические карты от 0 градусов Овна'))
@@ -418,7 +432,7 @@ export function setupSettings(apply,guard,getChart){
     const missing=Object.keys(kinds).find(key=>!draft.tools[key].description.trim());
     if(missing){render(10,missing);$('page').querySelector('textarea').focus()}
     validateAI(draft);validate(draft);$('savePrefs').disabled=$('cancelPrefs').disabled=true;
-    await invoke('save_preferences',{data:draft});prefs=draft;close();callback()
+    await invoke('save_preferences',{data:draft});prefs=draft;classical(prefs.rules.traditional);close();callback()
    }catch(e){$('prefError').textContent=e.message||String(e)}
    finally{$('savePrefs').disabled=$('cancelPrefs').disabled=false}
  }

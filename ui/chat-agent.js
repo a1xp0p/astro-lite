@@ -1,7 +1,7 @@
 import {toolkit,chartJSON} from './chat-tools.js';
 import {builtins} from './tool-catalog.js';
 
-export const chatRounds=Object.freeze({min:2,max:32,initial:16});
+export const chatRounds=Object.freeze({min:2,max:256,initial:16});
 export const chatHistory=Object.freeze({max:20,initial:5});
 const HISTORY_CHARS=60000;
 function recentTurns(history=[],depth=chatHistory.initial){
@@ -98,11 +98,12 @@ export async function answer(args){
   JSON.stringify({today:new Date().toISOString().slice(0,10),sections:enabled&&!manual?kit.sections:[],methods:kit.pinned,chart})].filter(Boolean).join('\n\n');
  const messages=history.flatMap(t=>[{role:'user',content:t.question},{role:'assistant',content:t.answer}]);
  messages.push({role:'user',content:question});
+ const log=args.log??(()=>{});
  const steps=[],usage={tokens:0,output:0,requests:0,missing:0};
  let count=0,size=0,previous='',repeated=false,repairing=false;
  const progress=title=>{steps.push(title);status(title,{steps:[...steps],usage:{...usage}})};
  if(history.length)progress('История диалога · пар вопросов и ответов: '+history.length);
- const deadline=Date.now()+(ai.timeout??990)*1000;
+ const deadline=Date.now()+(ai.timeout??1800)*1000;
  for(let turn=0;turn<rounds;turn++){
    check();
    const remaining=ai.tokens-usage.output;
@@ -122,16 +123,23 @@ export async function answer(args){
    const seconds=Math.ceil((deadline-Date.now())/1000);
    if(seconds<5)throw Error('Истекло время разбора. Увеличьте ожидание в настройках ИИ.');
    progress('Запрос '+(turn+1)+' из '+(enabled?rounds:1)+' · '+(final?'итоговый ответ':'ожидание модели')+(reason?' ('+reason+')':''));
+   const start=Date.now();
+   log('Запрос '+(turn+1)+'/'+(enabled?rounds:1)+' · '+(final?'итоговый ответ · '+(reason||'без инструментов'):'ожидание модели')+' · осталось '+seconds+' с, '+remaining+' токенов');
    const r=await send(body,seconds);
    check();addUsage(usage,r.usage);
+   const tokens=r.usage?.output_tokens??r.usage?.completion_tokens;
+   const finish=['stop','length','tool_calls','content_filter','max_output_tokens'].includes(r.finish)?' · '+r.finish:'';
+   log('Ответ за '+(Date.now()-start)+' мс · выходных токенов '+(Number.isSafeInteger(tokens)?tokens:'нет данных')+' · вызовов '+(Array.isArray(r.tool_calls)?r.tool_calls.length:0)+finish+(r.truncated?' · ответ прерван':''));
    let calls=r.tool_calls??[];
    if(!Array.isArray(calls))throw Error('Провайдер вернул некорректный список инструментов.');
    const dsml=typeof r.content==='string'&&/<\/?[｜|]{1,2}DSML/i.test(r.content);
    if(dsml&&!calls.length){
      if(final||r.truncated)throw Error('Вместо итогового ответа модель вернула команду DSML. Проверьте доступность инструментов и лимиты запросов и токенов.');
+     log('Получена команда DSML');
      calls=dsmlCalls(r.content,kit.available,turn);
      if(!calls){
        if(repairing)throw Error('Модель повторно прислала некорректную команду DSML. Проверьте поддержку инструментов у провайдера.');
+       log('Ошибка DSML · запрошено исправление');
        repairing=true;
        progress('Некорректная команда DSML · запрашиваю исправление');
        messages.push({role:'user',content:'Предыдущая команда не выполнена. Используй только доступные инструменты через штатный вызов функций или дай итоговый ответ обычным текстом без DSML.'});
@@ -158,6 +166,8 @@ export async function answer(args){
      check();
      const name=c.function?.name,label=labels.get(name)||'Недоступный инструмент';
      if(typeof c.id!=='string'||!c.id)throw Error('Модель не передала идентификатор вызова.');
+     const toolStart=Date.now();
+     log('Вызов '+(count+1)+' · '+(labels.has(name)?name:'неизвестный инструмент'));
      let result,params=c.function?.arguments;
      try{
        if(++count>maxCalls||size>=MAX_DATA)throw Error('Достигнут лимит. Заверши ответ.');
@@ -173,11 +183,13 @@ export async function answer(args){
        progress(label+(detail?' · '+detail:''))
      }catch(e){
        check();result={error:e instanceof Error?e.message:'Расчёт недоступен. Проверь дату и параметры карты.'};
+       log('Ошибка инструмента · '+(count>maxCalls||size>=MAX_DATA?'достигнут лимит':result.error==='Аргументы должны быть JSON.'?'некорректный JSON':'проверьте параметры и доступность данных'));
        progress(label+' · недоступно')
      }
      let output=JSON.stringify(result);
      const limit=['read_method','interpretations'].includes(name)?MAX_DATA:30000;
-     if(output.length>limit||output.length+size>MAX_DATA)output=JSON.stringify({error:'Слишком много данных, уточни запрос. Для трактовок запрашивай меньше кодов за раз через interpretations.'});
+     if(output.length>limit||output.length+size>MAX_DATA){log('Результат заменён ошибкой · превышен лимит данных');output=JSON.stringify({error:'Слишком много данных, уточни запрос. Для трактовок запрашивай меньше кодов за раз через interpretations.'})}
+     log('Обработка за '+(Date.now()-toolStart)+' мс · символов '+output.length);
      // Ignore provider call IDs and ordering. A paginated search can return new data for identical arguments.
      batch.push(JSON.stringify([name,params,output]));
      size+=output.length;

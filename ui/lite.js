@@ -1,4 +1,5 @@
 import './layout.js';
+import {aspectView,motionGraph} from './motion.js';
 import {setupUpdates} from './updates.js';
 import {setupLife,editingLife} from './profile.js';
 const $=id=>document.getElementById(id),{invoke}=window.__TAURI__.core;
@@ -33,7 +34,7 @@ sideTabs.forEach((b,i)=>{
 });
 const tabs=[...document.querySelectorAll('#dataPanel nav button')];
 const wheel=$('wheel');
-let zone='',result,record,tab=0,seq=0,lookup=0;
+let zone='',rawMap,result,record,tab=0,seq=0,lookup=0;
 let zoom=1,tx=0,ty=0,drag,transitRun;
 function message(s,error=false){$('message').textContent=String(s);$('message').classList.toggle('error',error)}
 function element(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
@@ -169,7 +170,7 @@ function reset(blank=false){
 function clearMap(){
  clearChat();
  transitRun=drag=null;
- seq++;result=record=null;syncEvents();wheel.replaceChildren();$('rows').replaceChildren();$('summary').textContent='';$('info').textContent='';blockSave(true);
+ closeObjectMenu();$('aspectControl').hidden=true;seq++;rawMap=result=record=null;syncEvents();wheel.replaceChildren();$('rows').replaceChildren();$('summary').textContent='';$('info').textContent='';blockSave(true);
  tabs.forEach(b=>b.disabled=true);fit()
 }
 function switchMode(next){
@@ -184,7 +185,7 @@ $('first').onclick=()=>{if(mode==='solar'&&slot&&!$('editor').reportValidity())r
 $('second').onclick=()=>{if(!slot&&!$('editor').reportValidity())return;capture();editor(1)};
 $('now').onclick=()=>{eventTime=currentTime();editor(1);calculate()};
 $('new').onclick=()=>beforeReplace(()=>{reset(true);$('name').focus()});
-function changed(){if(mode==='solar')$('solarInfo').textContent='Соляр · '+solarYear;clearChat();transitRun=drag=null;record=null;syncEvents();seq++;blockSave(false);message('')}
+function changed(){if(mode==='solar')$('solarInfo').textContent='Соляр · '+solarYear;clearChat();transitRun=drag=null;record=null;closeObjectMenu();$('aspectControl').hidden=true;syncEvents();seq++;blockSave(false);message('')}
 $('editor').oninput=changed;
 $('editor').onsubmit=e=>{e.preventDefault();calculate()};
 function closeHits(){lookup++;$('hits').hidden=$('solarHits').hidden=true}
@@ -232,7 +233,7 @@ async function calculate(){
  if(!$('editor').reportValidity())return;
  capture();
  if(mode==='synastry'&&(partner.date.length<16||partner.lat==null||partner.lon==null)){editor(1);message('Проверьте дату, время и координаты партнёра.',true);return}
- if(timed()&&(eventTime.date.length!==16||eventTime.offset==null)){editor(1);message('Укажите дату, время и сдвиг UTC расчёта.',true);return}
+ if(timed()&&(![16,19].includes(eventTime.date.length)||eventTime.offset==null)){editor(1);message('Укажите дату, время и сдвиг UTC расчёта.',true);return}
  const x=chartInput(),id=++seq;blockSave(true);
  try{
  const m=await compute(x);if(id!==seq)return;
@@ -247,7 +248,9 @@ function compute(x){
 }
 function display(x,m,keepView){
  const {second}=x;
- x.input.rectified=base.rectified===true;record=x;result=m;
+ x.input.rectified=base.rectified===true;record=x;rawMap=m;closeObjectMenu();
+ $('aspectControl').hidden=!m.outer;
+ result=aspectView(m,$('aspectFlow').value,x.mode);
  const lines=[(x.mode==='solar'?'① Натал · ':m.outer?'① ':'')+short(x.input)+' · '+utc(m.offset)];
  if(x.mode==='solar'){
    const place=second.place||[second.lat,second.lon].join(', ');
@@ -482,7 +485,7 @@ viewport.onpointerup=e=>{
  const click=!drag.moved;drag=null;
  if(click){
    const key=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-key]')?.dataset.key;
-   if(key)select(key)
+   if(key)select(key,true)
  }
 };
 viewport.onpointercancel=viewport.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
@@ -510,9 +513,9 @@ function details(i){
  }
  if(tab===1||tab===5)return [roman[i],'Дом '+roman[i],format(h[i]),'Куспид дома '+roman[i]+' · '+format(h[i],true)];
  if(tab===2){
- const [x,y,k,orb,applying]=a[i];
- const pair=names[x]+(result.outer?' ① — ② ':' — ')+names[y];
- return [aspectIcon[k],pair,orb.toFixed(2)+'°',aspects[k]+' · '+k+'°\n'+pair+'\nОрбис '+orb.toFixed(3)+'° · '+(applying?'сходящийся':'расходящийся')]
+ const [x,y,k,orb,applying,left=0,right=0]=a[i];
+ const pair=names[x]+(result.outer?' '+(left?'②':'①')+(left===right?' — ':' → ')+(right?'②':'①')+' ':' — ')+names[y];
+ return [aspectIcon[k],pair,orb.toFixed(2)+'°',aspects[k]+' · '+k+'°\n'+pair+'\nОрбис '+orb.toFixed(3)+'° · '+(applying===null?'постоянный':applying?'сходящийся':'расходящийся')]
  }
  const [d,v]=p[i];
  const position=mode==='synastry'||mode==='solar'?'① Дом '+roman[houseOf(d,result.houses)-1]+' · ② Дом '+roman[houseOf(d,result.outer.houses)-1]
@@ -546,18 +549,38 @@ function rows(){
    }
  }
  if(tab===1||tab===5)b.firstChild.className='houseNumber';
+ b.title='Правая кнопка — описание'+([0,2,4].includes(tab)?' и график':'');
+ b.oncontextmenu=e=>objectMenu(e,tab+'-'+i);
  b.dataset.index=i;
  b.onclick=()=>select(tab+'-'+i);box.append(b)
  })
 }
-function select(key){
+function outline(key){
+ return wheel.querySelector('[data-key="'+key+'"]')||(key.startsWith('2-')?wheel.querySelector('[data-pairs~="'+key.slice(2)+'"]'):null)
+}
+function conjunctionText(index){
+ const [x,y,,orb,applying,left=0,right=0]=result.aspects[index];
+ const pair=names[x]+(result.outer?(left?' ②':' ①'):'')+' ☌ '+names[y]+(result.outer?(right?' ②':' ①'):'');
+ return pair+' · '+orb.toFixed(3)+'° · '+(applying===null?'постоянное':applying?'сходящееся':'расходящееся')
+}
+function select(key,fromWheel=false){
  if(!result)return;
  showPanel($('dataTab'));
  const [k,i]=key.split('-').map(Number);if(k<6&&k!==tab){tab=k;rows()}
  wheel.querySelector('.active')?.classList.remove('active');
- wheel.querySelector('[data-key="'+key+'"]')?.classList.add('active');
+ const selected=outline(key);
+ selected?.classList.add('active');
  $('rows').querySelector('.on')?.classList.remove('on');
- const blocks=chartDescription(k,i,result,prefs.descriptions,houseOf);
+ const blocks=descriptionBlocks(k,i);
+ if(fromWheel&&selected?.dataset.pairs){
+   const extra=[];
+   for(const n of selected.dataset.pairs.split(' ').map(Number)){
+     if(n===i)continue;
+     const block=descriptionBlocks(2,n)[0];
+     extra.push({label:conjunctionText(n),value:block?.value||'Описание не заполнено.'})
+   }
+   blocks.splice(1,0,...extra)
+ }
  if(k<6){
    const row=$('rows').querySelector('[data-index="'+i+'"]');
    row?.classList.add('on')
@@ -605,7 +628,7 @@ setupSettings(()=>{
  if(editingChat()||editingLife())throw Error('Сначала завершите работу с диалогом ИИ и событиями.');
  if(restore&&chartEdited())throw Error('Сначала сохраните изменения карты или отмените их.');
  if(restore&&[...document.querySelectorAll('.feedbackForm input,.feedbackForm textarea')].some(e=>e.value.trim()))throw Error('В обратной связи остался черновик. Отправьте или очистите его.')
-},()=>record&&result?{map:result,mode:record.mode,house:houseOf,summary:$('summary').textContent}:null);
+},()=>record&&result?{map:rawMap,mode:record.mode,house:houseOf,summary:$('summary').textContent}:null);
 try{await readPrefs();reset()}catch(e){reset();$('region').textContent=String(e)}
 setupUpdates((run,notify)=>{
  if(editingSettings())return notify('Сначала запишите изменения в настройках или отмените их.');
@@ -619,3 +642,121 @@ setupUpdates((run,notify)=>{
    run()
  })
 });
+
+async function practice(){
+ try{
+  if(editingLife()||editingChat())throw Error('Сначала завершите редактирование событий или диалога.');
+  capture();
+  const missing=base.date.endsWith('T');
+  if(!base.date.slice(0,10)||base.lat==null||base.lon==null)throw Error('Укажите дату и место рождения. При неизвестном времени оставьте его пустым.');
+  const x=missing?{mode:'natal',input:{...base,date:base.date+'12:00',system:'whole'}}:chartInput();
+  const m=await compute(x);
+  const {workbench}=await import('./workbench.js');
+  await workbench({x,m,prefs,houseOf,svg,missing,jump:jumpFromGraph,openFile:file=>beforeReplace(()=>openRecord(file))})
+ }catch(e){message(e.message||String(e),true)}
+}
+$('practice').onclick=()=>practice();
+wheel.addEventListener('contextmenu',e=>objectMenu(e,e.target.closest('[data-key]')?.dataset.key));
+
+
+function descriptionBlocks(k,i){
+ let source=result;
+ if(k===2&&result.outer){
+  const [, , , , ,left,right]=result.aspects[i];
+  if(left===right){
+   const aspects=result.aspects.filter(a=>a[5]===left&&a[6]===left);
+   i=aspects.indexOf(result.aspects[i]);
+   source={...result,outer:null,aspects}
+  }
+ }
+ return chartDescription(k,i,source,prefs.descriptions,houseOf)
+}
+function closeObjectMenu(){$('objectMenu').hidden=true}
+function objectMenu(e,key){
+ e.preventDefault();closeObjectMenu();
+ if(!record||!result)return;
+ if(!key){practice();return}
+ const [kind,index]=key.split('-').map(Number);
+ const menu=$('objectMenu'),info=$('objectText'),graph=$('objectGraph');
+ const loop=$('objectLoop');
+ loop.hidden=![0,4].includes(kind)||index<2||index>9;
+ loop.onclick=async()=>{
+  closeObjectMenu();
+  const {showLoops}=await import('./loops.js');
+  showLoops({index,date:(kind===4?record.second:record.input).date,svg,jump:jumpFromGraph,invoke})
+ };
+ graph.disabled=![0,2,4].includes(kind);
+ graph.title=graph.disabled?'Графики доступны для планет и аспектов':'';
+ info.onclick=()=>{
+  closeObjectMenu();
+  const pairs=e.target.closest('[data-pairs]')?.dataset.pairs;
+  if(pairs){
+    const sections=pairs.split(' ').map(Number).flatMap(n=>{
+      const block=descriptionBlocks(2,n)[0];
+      const body=element('p',block?.value||'Описание не заполнено.');
+      body.className='objectPlain';
+      return [element('strong',conjunctionText(n)),body]
+    });
+    showDialog('Соединения',...sections);return
+  }
+  const block=descriptionBlocks(kind,index)[0];
+  const body=element('p',block?.value||'Описание не заполнено.');
+  body.className='objectPlain';
+  showDialog(block?.label||'Описание',body)
+ };
+ graph.onclick=()=>{
+  closeObjectMenu();
+  motionGraph({record,map:result,kind,index,svg,invoke,prefs,jump:jumpFromGraph}).catch(e=>message(e.message||String(e),true))
+ };
+ menu.hidden=false;
+ menu.style.left=Math.max(4,Math.min(e.clientX,innerWidth-menu.offsetWidth-5))+'px';
+ menu.style.top=Math.max(4,Math.min(e.clientY,innerHeight-menu.offsetHeight-5))+'px';
+ info.focus({preventScroll:true})
+}
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#objectMenu'))closeObjectMenu()},true);
+document.addEventListener('focusin',e=>{if(!e.target.closest('#objectMenu'))closeObjectMenu()});
+window.addEventListener('resize',closeObjectMenu);
+window.addEventListener('blur',closeObjectMenu);
+$('objectMenu').onkeydown=e=>{
+ if(e.key==='Escape'){e.preventDefault();closeObjectMenu()}
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+  e.preventDefault();
+  const items=[...$('objectMenu').querySelectorAll('button:not([hidden]):enabled')];
+  items[(items.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus()
+ }
+};
+$('aspectFlow').onchange=()=>{
+ if(!record||!rawMap?.outer)return;
+ result=aspectView(rawMap,$('aspectFlow').value,record.mode);
+ rows();paintChart()
+};
+
+
+import {dateOf} from './sky.js';
+// Compute first so a failed jump cannot replace the chart or its edit state.
+async function jumpFromGraph(t,ring,offset,requested,dialog){
+ if(editingLife()||editingChat())throw Error('Сначала завершите редактирование событий или диалога.');
+ const next=requested==='solar'?(ring?'transit':'natal'):requested;
+ const date=dateOf(t+offset/86400);
+ const update=x=>{
+  const y={...x,date,offset,system:prefs.system};
+  if(date!==x.date){delete y.originalDate;y.rectified=false}
+  return y
+ };
+ const input=ring?{...base,system:prefs.system}:update(base);
+ let second=null;
+ if(next==='synastry')second=ring?update(partner):{...partner,system:prefs.system};
+ else if(next==='transit'||next==='direction')second={...input,...(ring?{date,offset}:eventTime)};
+ const x={mode:next,input,second};
+ const map=await compute(x);
+ if(!dialog.open)return;
+ dialog.close();
+ seq++;transitRun=drag=null;
+ if(mode!==next)delete opened[next];
+ mode=next;base=input;
+ if(next==='synastry')partner=second;
+ if(timed())eventTime={date:second.date,offset:second.offset};
+ editor(ring);
+ display(x,map,true);
+ if(requested==='solar'&&ring)message('Транзит на выбранный момент. Дома транзита рассчитаны по месту рождения.');
+}

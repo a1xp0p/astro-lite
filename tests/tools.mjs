@@ -96,7 +96,7 @@ test('Loop limit, invalid calls and cancellation',async()=>{
  await assert.rejects(answer({...args,check(){throw Error('stop')},send:()=>assert.fail()}),/stop/)
 });
 test('Both APIs allow longer analyses and reserve the last request for text',async()=>{
- for(const route of ['responses','chat/completions'])for(const rounds of [undefined,2,32]){
+ for(const route of ['responses','chat/completions'])for(const rounds of [undefined,2,32,256]){
    const args=request(),limit=rounds??16;
    args.ai.url='https://example.org/'+route;
    args.ai.rounds=rounds;
@@ -247,4 +247,26 @@ test('Rectification and forecast use separate directories and keep structured re
    assert.equal(rect?result.reason:result,rect?'test':'forecast test');
    assert.ok(ctx.usedTools.includes('Карьера'))
  }
+})
+
+test('Long AI requests log timing, token use and malformed calls without private payloads',async()=>{
+ const args=request(),lines=[];
+ Object.assign(args.ai,{tokens:131072,timeout:7200});
+ const call=tool('search_methods',{},'PRIVATE');
+ call.function.arguments='PRIVATE';
+ await answer({...args,log:s=>lines.push(s),send:async(body,seconds)=>{
+   assert.ok(seconds>7100&&seconds<=7200);
+   if(body.input.length>1){
+     assert.equal(body.max_output_tokens,131065);
+     return {content:'PRIVATE',finish:'PRIVATE'}
+   }
+   assert.equal(body.max_output_tokens,131072);
+   return {tool_calls:[call],replay:[],usage:{output_tokens:7}}
+ }});
+ const log=lines.join(' ');
+ assert.match(log,/Запрос 2/);
+ assert.match(log,/выходных токенов 7/);
+ assert.match(log,/search_methods/);
+ assert.match(log,/некорректный JSON/);
+ assert.doesNotMatch(log,/PRIVATE|Брак/)
 })

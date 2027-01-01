@@ -7,6 +7,7 @@ export function nativeId({name,date,lat,lon,originalDate}){
 import {kinds as modes} from './tool-catalog.js';
 export function chartTables(x,m,house,rules){
  const lines=[modes[x.mode]+' · система домов '+x.input.system];
+ if(rules.traditional)lines.push('Традиционные управители от Овна до Рыб — Марс, Венера, Меркурий, Луна, Солнце, Меркурий, Венера, Марс, Юпитер, Сатурн, Сатурн, Юпитер.');
  const pos=(d,planet=false)=>signs[Math.floor(d/30)%12]+' '+degrees(d,planet).replace("'",'′');
  const row=(...values)=>lines.push(values.join(' | '));
  if(['transit','direction'].includes(x.mode))lines.push('Время события '+x.second.date+' · сдвиг UTC в часах '+m.outer.offset/3600);

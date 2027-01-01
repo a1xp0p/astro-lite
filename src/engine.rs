@@ -198,7 +198,7 @@ fn houses(jd: f64, lat: f64, lon: f64, system: &str) -> Result<([f64; 12], f64)>
         };
         return Ok((std::array::from_fn(|i| norm(first + 30. * i as f64)), asc));
     }
-    if !matches!(system, "placidus" | "koch") {
+    if !matches!(system, "placidus" | "koch" | "regio") {
         return Err("Проверьте систему домов.");
     }
     if lat.abs() >= 90. - eps.to_degrees() {
@@ -207,7 +207,17 @@ fn houses(jd: f64, lat: f64, lon: f64, system: &str) -> Result<([f64; 12], f64)>
     let mut h = [0.; 12];
     h[0] = asc;
     h[9] = norm(s.atan2(c * eps.cos()).to_degrees());
-    if system == "koch" {
+    if system == "regio" {
+        for (i, k) in [(10, 30.), (11, 60.), (1, 120.), (2, 150.)] {
+            let arc = f64::to_radians(k);
+            let ra = armc.to_radians() + arc;
+            h[i] = norm(
+                ra.sin()
+                    .atan2(ra.cos() * eps.cos() - tangent * arc.sin() * eps.sin())
+                    .to_degrees(),
+            );
+        }
+    } else if system == "koch" {
         // Делим полудугу точки MC на три равные части звёздного времени.
         let dec = (h[9].to_radians().sin() * eps.sin()).asin();
         let step = (-tangent * dec.tan()).clamp(-1., 1.).acos() / 3.;
@@ -319,9 +329,12 @@ fn planets(seconds: i64) -> Result<Positions> {
         let next = (day + 1).min(88023);
         let lon = get(day, 0);
         let speed = get(day, 4);
+        let d = delta(get(next, 0) - lon);
+        let a = 3. * d - 2. * speed - get(next, 4);
+        let b = speed + get(next, 4) - 2. * d;
         *body = (
-            norm(lon + delta(get(next, 0) - lon) * f),
-            speed + (get(next, 4) - speed) * f,
+            norm(lon + f * (speed + f * (a + f * b))),
+            speed + f * (2. * a + 3. * f * b),
         );
     }
     p[12] = (norm(p[10].0 + 180.), p[10].1);
@@ -354,6 +367,8 @@ fn datetime(input: &str) -> Result<(u64, i64)> {
 }
 #[derive(Deserialize)]
 pub struct Rules {
+    #[serde(default)]
+    traditional: bool,
     visible: [bool; BODIES],
     enabled: [bool; BODIES],
     receptions: bool,
@@ -366,6 +381,7 @@ impl Default for Rules {
         Self {
             visible: std::array::from_fn(|i| i != 11),
             enabled: std::array::from_fn(|i| i < 10),
+            traditional: false,
             receptions: true,
             orbs: [[[0.; 5]; BODIES]; 4],
             common: [[0.; 5]; 4],
@@ -416,7 +432,12 @@ fn aspect_step(i: usize, j: usize, speed: f64) -> f64 {
 fn aspect(r: &Rules, mode: usize, i: usize, j: usize, gap: f64) -> Option<(i32, f64)> {
     let mut best = None;
     for (k, angle) in [0, 60, 90, 120, 180].into_iter().enumerate() {
-        let pair = r.orbs[mode][i][k].max(r.orbs[mode][j][k]);
+        // combine передаёт натальное тело первым, транзитное или дирекционное — вторым.
+        let pair = if matches!(mode, 1 | 3) {
+            r.orbs[mode][j][k]
+        } else {
+            r.orbs[mode][i][k].max(r.orbs[mode][j][k])
+        };
         let common = r.common[mode][k];
         let limit = if pair > 0. {
             pair
@@ -531,7 +552,10 @@ fn solar_return(
     target.offset = Some((datetime(&target.date)?.1 - utc) as i32);
     // Solar houses use the meeting place. Compare the return to the fixed natal
     // positions with the same aspect settings as a transit.
-    let outer = outer_ring(natal(a, &target, rules)?);
+    let mut solar_map = natal(a, &target, rules)?;
+    let mut birth = birth;
+    birth.sky_aspects = Some(std::mem::take(&mut solar_map.aspects));
+    let outer = outer_ring(solar_map);
     Ok((combine(birth, outer, Mode::Transit, rules), target))
 }
 fn natal(a: &Atlas, x: &Input, rules: &Rules) -> Result<Map> {
@@ -565,6 +589,21 @@ fn natal(a: &Atlas, x: &Input, rules: &Rules) -> Result<Map> {
         &[8, 6, 7],
         &[3, 8, 5],
     ];
+    let classical: [&[usize]; 12] = [
+        &[4, 0],
+        &[3, 1],
+        &[2],
+        &[1, 5],
+        &[0],
+        &[2],
+        &[3, 6],
+        &[4],
+        &[5],
+        &[6, 4],
+        &[6],
+        &[5, 3],
+    ];
+    let rulers = if rules.traditional { classical } else { rulers };
     let accepts =
         |i: usize, j: usize| rulers[(planets[i].0 / 30.).floor() as usize % 12].contains(&j);
     let mut receptions = vec![];
@@ -1109,26 +1148,26 @@ mod tests {
             assert!((v - w).abs() < 0.000001, "{v} expected {w}")
         }
         for (v, w) in m.planets.iter().zip([
-            280.368178,
-            223.296334,
-            271.888788,
-            241.565038,
-            327.9627335,
-            25.2534835,
-            40.395898,
-            314.8092295,
-            303.193021,
-            251.454728,
-            125.040686,
-            251.6174905,
-            305.040686,
+            280.36816575,
+            223.31488925,
+            271.8881275,
+            241.5648955,
+            327.962729875,
+            25.253061,
+            40.3956695,
+            314.809173875,
+            303.19299375,
+            251.454759,
+            125.040684875,
+            251.61757025,
+            305.040684875,
         ]) {
             assert!((v.0 - w).abs() < 1e-7, "{v:?} expected {w}")
         }
         x.date = "2026-12-17T15:23".into();
         let other = calculate(&a, &x).unwrap();
-        assert!((other.planets[1].0 - 358.87085329583333).abs() < 1e-8);
-        assert!((other.planets[0].0 - 265.5695721465278).abs() < 1e-8);
+        assert!((other.planets[1].0 - 358.82039776881925).abs() < 1e-8);
+        assert!((other.planets[0].0 - 265.56955928865614).abs() < 1e-8);
         x.date = "2013-01-01T00:00".into();
         assert_eq!(calculate(&a, &x).unwrap().offset, 14400);
         x.lat = 70.;
@@ -1242,6 +1281,23 @@ mod tests {
         }
     }
     #[test]
+    fn transit_and_direction_orb_uses_outer_body() {
+        for mode in [1, 3] {
+            let mut r = Rules::default();
+            for (k, angle) in [0., 60., 90., 120., 180.].into_iter().enumerate() {
+                r.orbs[mode][0][k] = 9.;
+                r.orbs[mode][1][k] = 1.;
+                let gap = if k == 4 { angle - 3. } else { angle + 3. };
+                assert!(aspect(&r, mode, 0, 1, gap).is_none());
+                assert!(aspect(&r, mode, 1, 0, gap).is_some());
+                r.orbs[mode][1][k] = 0.;
+                assert!(aspect(&r, mode, 0, 1, gap).is_none());
+                r.common[mode][k] = 3.;
+                assert!(aspect(&r, mode, 0, 1, gap).is_some());
+            }
+        }
+    }
+    #[test]
     fn koch_and_orbs() {
         let (p, asc) = houses(2451545., 55.75, 37.62, "koch").unwrap();
         assert_eq!(p[0], asc);
@@ -1263,10 +1319,13 @@ mod tests {
             r.common[mode][1] = 4.;
             assert_eq!(aspect(&r, mode, 0, 1, 64.), Some((60, 4.)));
             r.orbs[mode][0][1] = 1.;
-            assert!(aspect(&r, mode, 0, 1, 62.).is_none());
+            assert_eq!(aspect(&r, mode, 0, 1, 62.).is_some(), matches!(mode, 1 | 3));
             r.orbs[mode][1][1] = 5.;
             assert_eq!(aspect(&r, mode, 0, 1, 65.), Some((60, 5.)));
-            assert_eq!(aspect(&r, mode, 1, 0, 65.), Some((60, 5.)));
+            assert_eq!(
+                aspect(&r, mode, 1, 0, 65.).is_some(),
+                !matches!(mode, 1 | 3)
+            );
         }
     }
     #[test]
@@ -1277,4 +1336,93 @@ mod tests {
         assert!(planets(88023 * 86400 + 1).is_err());
         assert_eq!(delta(1. - 359.), 2.);
     }
+}
+
+#[tauri::command]
+pub fn sky_days(start: i64, count: usize) -> Result<Vec<Positions>> {
+    if count > 4000 || !(-63000..=26000).contains(&start) {
+        return Err("Период вне эфемерид.");
+    }
+    (0..count)
+        .map(|i| planets((start + i as i64) * 86400 - epoch()))
+        .collect()
+}
+#[tauri::command]
+pub async fn map_batch(
+    atlas: tauri::State<'_, Atlas>,
+    inputs: Vec<Input>,
+) -> Result<Vec<Option<Map>>> {
+    if inputs.len() > 512 {
+        return Err("До 512 карт за один запрос.");
+    }
+    let rules = Rules {
+        visible: [false; BODIES],
+        enabled: [false; BODIES],
+        traditional: false,
+        receptions: false,
+        orbs: [[[0.; 5]; BODIES]; 4],
+        common: [[0.; 5]; 4],
+    };
+    Ok(inputs
+        .iter()
+        .map(|x| natal(&atlas, x, &rules).ok())
+        .collect())
+}
+#[test]
+fn regio_geometry() {
+    let (h, asc) = houses(2451545., 55.75, 37.62, "regio").unwrap();
+    assert_eq!(h[0], asc);
+    for i in 0..6 {
+        assert!((norm(h[i + 6] - h[i]) - 180.).abs() < 1e-8);
+        assert!(norm(h[i + 1] - h[i]) < 90.);
+    }
+}
+
+#[tauri::command]
+pub fn zone_changes(atlas: tauri::State<Atlas>, zone: String) -> Vec<(String, i32)> {
+    atlas
+        .offsets
+        .get(zone.as_str())
+        .into_iter()
+        .flatten()
+        .map(|(stamp, offset)| (format!("{stamp:014}"), *offset))
+        .collect()
+}
+
+#[tauri::command]
+pub fn motion_samples(
+    start: i64,
+    end: i64,
+    lat: f64,
+    lon: f64,
+    first: usize,
+    second: usize,
+) -> Result<Vec<[(f64, f64); 2]>> {
+    if first >= BODIES
+        || second >= BODIES
+        || lat.abs() >= 90.
+        || lon.abs() > 180.
+        || start >= end
+        || start < epoch()
+        || end > epoch() + 88023 * 86400
+    {
+        return Err("Проверьте границы графика, координаты и выбранные объекты.");
+    }
+    (0..=1200)
+        .map(|k| {
+            let utc = start + (end - start) * k / 1200;
+            let sample = positions(utc, lat, lon)?;
+            Ok([sample[first], sample[second]])
+        })
+        .collect()
+}
+#[test]
+fn graph_matches_positions() {
+    let middle = 946728000;
+    let p = positions(middle, 55., 37.).unwrap();
+    for i in [0, 2, 10, 12, 13, 14, 15] {
+        let series = motion_samples(middle - 86400, middle + 86400, 55., 37., i, 1).unwrap();
+        assert_eq!(series[600], [p[i], p[1]]);
+    }
+    assert!(motion_samples(0, 1, 0., 0., 16, 0).is_err());
 }

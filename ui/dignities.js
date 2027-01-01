@@ -18,9 +18,11 @@ const table=[
  [["Нептун","Юпитер"],["Венера"],["Меркурий"],["Меркурий"]], // Рыбы
 ].map(row=>row.map(bodies=>bodies.map(name=>names.indexOf(name))));
 
+let traditional=false;
+export function classical(value){traditional=!!value}
 const sign=lon=>Math.floor(lon/30)%12;
 export function dignity(i,lon){
  return labels.filter((_,k)=>table[sign(lon)][k].includes(i)).join(' · ')
 }
 
-export function rulers(lon){return table[sign(lon)][0]}
+export function rulers(lon){return table[sign(lon)][0].filter(i=>!traditional||i<7)}

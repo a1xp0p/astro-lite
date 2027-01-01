@@ -56,7 +56,7 @@ function valid(analysis=false){
 }
 function signature(events=profile.events){
  const r=rulesFor(prefs);
- return JSON.stringify([events.map(e=>[e.start,e.end,e.house,e.title,e.note]),input.system,input.zone,input.offset,{visible:r.visible,enabled:r.enabled,receptions:r.receptions,common:r.common,orbs:r.orbs}])
+ return JSON.stringify([events.map(e=>[e.start,e.end,e.house,e.title,e.note]),input.system,input.zone,input.offset,{visible:r.visible,enabled:r.enabled,receptions:r.receptions,common:r.common,orbs:r.orbs,movingOrb:1}])
 }
 // A saved calculation with unchanged settings should remain available
 // after upgrading the chart's list of bodies. Leave unknown formats archived.
@@ -207,7 +207,7 @@ async function run(kind,args){
  if(kind==='forecast'&&(!args.from||!args.to||args.to>'2040-12-30'||args.from>args.to))throw Error('Укажите период по 30.12.2040 включительно.');
  cancelled=false;lock(true);
  Object.assign(profile,args);dirty=true;await store();
- const ctx={ai:prefs.ai,tools:prefs.tools,descriptions:prefs.descriptions,input,house,rules:rulesFor(prefs),status:notify,call:async(name,params)=>{
+ const ctx={calendar:true,ai:prefs.ai,tools:prefs.tools,descriptions:prefs.descriptions,input,house,rules:rulesFor(prefs),status:notify,call:async(name,params)=>{
  if(cancelled)throw Error('Остановлено');
  const result=await invoke(name,params);
  if(cancelled)throw Error('Остановлено');

@@ -40,6 +40,7 @@ svg{display:block;width:100%;height:100%;user-select:none}
 svg text{text-anchor:middle;dominant-baseline:central}
 svg [data-key]{cursor:pointer}
 svg [data-key]:hover,svg .active{filter:drop-shadow(0 0 3px #be8017)}
+svg .conjunction:is(:hover,.active)>*{fill-opacity:.24;stroke-width:2.5}
 svg .active text{font-weight:bold;fill:#9d5810}
 #toolbar{justify-content:center;gap:16px;padding:12px 0 22px}
 #toolbar button{font-size:13px;background:#ffffffa8;padding:7px 10px}
@@ -223,7 +224,7 @@ footer button{white-space:nowrap}
 .aiForm label:last-of-type textarea{height:24vh;min-height:150px}
 #page .pair button{flex-shrink:0}
 @media(max-height:650px),(max-width:880px){#right{padding-block:6px;gap:4px}#prompt{min-height:35px;height:40px}#right select,.chatHead button{padding:3px 6px}#thread{padding:4px 0}.welcome{margin:0;font-size:17px}}
-#right #method{min-width:0;flex:1}#tablesDialog{width:min(850px,93vw)}#tableText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:14px}
+#right #method{min-width:0;flex:1}#journalList{width:100%}#journalText{height:45vh;overflow:auto;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:14px}#aiJournal,#tablesDialog{width:min(850px,93vw)}#tableText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:14px}
 
 .lifeButtons{display:grid;grid-template-columns:1fr;gap:4px;margin-top:8px}
 .lifeButtons button{font-size:14px;padding:5px}
@@ -526,3 +527,80 @@ svg.chainMap{width:100%;height:auto;max-width:420px;margin:0 auto 8px}
 #aboutDialog h3{margin:16px 0 6px;color:#175949}
 #aboutDialog p{margin:8px 0}
 #checkDialog{width:min(430px,94vw)}
+
+#practice{color:#f6d69d}
+#practice:hover{color:#574223}
+@media(max-width:1390px){header .brand{display:none}}
+@media(max-width:1050px){header{overflow-x:auto}header button,#modes button{font-size:12px;padding:6px 4px}}
+#skyLab{width:min(1280px,97vw);height:94vh;max-height:96vh;max-width:98vw;padding:0;overflow:hidden}
+.skyTop,.skyBar{display:flex;align-items:center;gap:8px}
+.skyTop{height:56px;padding:8px 18px;background:#193548;color:white}
+.skyTop strong{margin-right:auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.skyTop button{white-space:nowrap;background:#29495c;border-color:#587181;font-size:13px}
+.skyBox{display:grid;grid-template-columns:198px minmax(0,1fr);height:calc(100% - 56px)}
+.skyMenu{padding:10px 8px;overflow:auto;background:#f0eee7;border-right:1px solid var(--line)}
+.skyMenu button{display:block;width:100%;text-align:left;background:transparent;border-color:transparent;font-size:14px;padding:9px}
+.skyMenu button.on,.skyMenu button:hover:not(:disabled){background:white;border-color:#d6c6ab;color:#795324}
+.skyBox section{padding:18px 22px;overflow:auto}
+.skyBox h2{margin-bottom:5px;font-size:26px}
+.skyBox p{margin:6px 0 14px;color:#516879}
+.skyFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px}
+.skyFields small{display:block;margin-top:3px;line-height:1.2}
+.skyBar{margin:12px 0}
+.skyBar button:first-child{background:#1b625f;color:white;border-color:#1b625f}
+.skyOut{overflow:auto}
+.skyOut table{font-size:14px;background:white}
+.skyOut td,.skyOut th{width:auto;padding:7px;text-align:left}
+.skyOut button{font-size:13px;padding:5px 8px;color:#156467}
+.skyOut td button{border:none;background:none;text-align:left}
+.skyOut tr:hover{background:#edf6f3}
+.skyWheel,.skyPlot{display:block;margin:auto;width:100%}
+.skyWheel{max-width:620px}
+.skyPlot{background:white;cursor:crosshair;font-size:12px}
+.skyPreview{width:min(770px,95vw);max-height:94vh}
+@media print{
+ body:has(#skyLab)>:not(#skyLab),#skyLab .skyMenu,#skyLab .skyBar,#skyLab .skyTop button,#skyLab .skyPreview button,#skyLab:has(.skyPreview)>.skyBox{display:none!important}
+ body:has(#skyLab),#skyLab,#skyLab .skyBox,#skyLab section,#skyLab .skyOut,#skyLab .skyPreview{position:static;display:block;width:100%;height:auto;max-height:none;overflow:visible;padding:0;border:0}
+ #skyLab tr{break-inside:avoid}
+ #skyLab .skyTop{color:black;background:white}
+}
+
+
+#objectMenu{position:fixed;z-index:2000;padding:5px;width:165px;border-radius:10px;border:1px solid var(--line);background:var(--paper);box-shadow:0 6px 22px #142f402b}
+#objectMenu button{border:0;width:100%;text-align:left;background:transparent;padding:8px 14px}
+#objectMenu button:is(:hover,:focus-visible):not(:disabled){background:#e2eee9;outline:none}
+.objectPlain{white-space:pre-line;overflow-wrap:anywhere;line-height:1.55}
+#aspectControl{position:absolute;bottom:8px;right:9px;display:flex;align-items:center;gap:7px;background:#fcfbf7f5;border:1px solid var(--line);padding:3px 4px 3px 10px;border-radius:9px;box-shadow:0 2px 6px #19354812}
+#aspectControl select{width:auto;margin:0;padding:4px 5px}
+#center:has(#viewport[hidden]) #aspectControl{display:none}
+.motionGraph{width:min(980px,95vw);max-height:94vh}
+.motionGraph>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.motionGraph>div:first-child{justify-content:space-between;margin-bottom:12px}
+.motionGraph h2{margin:0}
+.motionGraph select{width:auto;margin:0}
+.motionGraph svg{display:block;width:100%;cursor:crosshair}
+.motionGraph output{display:block;padding:10px;background:#e4efea;color:#174e4c;border-radius:7px;font-variant-numeric:tabular-nums}
+.motionGraph small{display:block;color:var(--muted);margin-top:8px}
+.motionGraph p{color:var(--muted);font-size:14px}
+@media(max-width:1050px){header{overflow:visible}#modes{min-width:0;overflow-x:auto}header button,#modes button{padding-inline:3px}}
+@media(max-width:840px){header{padding-inline:4px;gap:2px}header button,#modes button{font-size:11px}#modes{gap:0}}
+
+
+.motionGraph svg text{dominant-baseline:auto;text-anchor:start}
+.motionGraph svg text[text-anchor="end"]{text-anchor:end}
+.motionGraph svg text[text-anchor="middle"]{text-anchor:middle}
+
+
+.motionGraph svg,.skyPlot{touch-action:none;user-select:none;cursor:grab}
+.motionGraph svg.panning,.skyPlot.panning{cursor:grabbing}
+.skyPlot+output{display:block;color:#175949;font-variant-numeric:tabular-nums;padding:6px 0}
+.skyPlot+output+small{display:block;color:#516879}
+
+.loops input[type=date]{width:auto;margin:0}
+.loops section>div{display:flex;gap:14px;align-items:center;justify-content:center;font-size:13px}
+.loops section button{white-space:pre-line;flex:1;padding:5px;font-size:13px}
+.loops section input{accent-color:#137471;padding:0;margin:10px 0}
+.loops section svg{height:auto}
+.loops section>svg{max-height:40vh}
+.loops>p{margin:8px 0}
+.loops section svg svg{width:779px;height:268px}

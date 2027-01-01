@@ -3,7 +3,7 @@ const {invoke}=window.__TAURI__.core;
 const node=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e};
 const norm=s=>s.toLowerCase().replaceAll('ё','е');
 const stamp=t=>t.slice(0,10).split('-').reverse().join('.')+' · '+t.slice(11);
-function unpack(line){
+export function unpack(line){
  const [name,d,tz,lat,lon,place]=line.split('|');
  const date=d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8)+'T'+d.slice(8,10)+':'+d.slice(10,12)+(d.slice(12)==='00'?'':':'+d.slice(12));
  return {version:2,mode:'natal',input:{name,date,place,lat:+lat,lon:+lon,offset:Math.round(+tz),zone:''}};
